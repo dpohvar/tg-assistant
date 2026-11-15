@@ -90,6 +90,8 @@ Edit `config.json`, starting from [config.example.json](../config.example.json):
 | `defaultTimezone` | Valid timezone, default `UTC` if omitted |
 | `defaultModel` | Initial model default for registered bots, default `gpt-6.1-sol` |
 
+Model and effort settings are reconciled against the Codex catalog at startup, and failures do not prevent service startup. See [Agents](agents.md#models-and-enabled-state) for repair and retry behavior.
+
 JSON does not expand `$HOME`; write resolved absolute paths. `dataDir`, `codexHome` and `masterTokenFile` must be outside `botsDir`. The executable's containing directory must not contain any of those paths or `botsDir`, because the agent receives read access to that directory. Keep executable binaries in their own directory. Do not place secrets, config or authentication data in the wiki/Git tree. Give the service user access and restrict private directories/files (typically directories 700 and token/config files 600).
 
 Write the master token as one line into `masterTokenFile` using an editor, then authenticate as the same ordinary user and with the configured Codex home:

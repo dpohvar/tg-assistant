@@ -16,7 +16,7 @@ export function openDatabase(filename) {
     sql.exec('BEGIN IMMEDIATE');
     sql.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY)');
     const version = sql.prepare('SELECT COALESCE(MAX(version),0) AS version FROM schema_migrations').get().version;
-    if (version > 21) throw new Error('Database uses a newer schema than this controller supports.');
+    if (version > 22) throw new Error('Database uses a newer schema than this controller supports.');
     for (let n = 1; n <= 20; n++) if (!sql.prepare('SELECT 1 FROM schema_migrations WHERE version=?').get(n)) {
       sql.exec(fs.readFileSync(new URL(`./migrations/${String(n).padStart(3, '0')}.sql`, import.meta.url), 'utf8'));
     }
@@ -27,6 +27,8 @@ export function openDatabase(filename) {
     }
     if (!sql.prepare('SELECT 1 FROM schema_migrations WHERE version=21').get())
       sql.exec(fs.readFileSync(new URL('./migrations/021.sql',import.meta.url),'utf8'));
+    if (!sql.prepare('SELECT 1 FROM schema_migrations WHERE version=22').get())
+      sql.exec(fs.readFileSync(new URL('./migrations/022.sql',import.meta.url),'utf8'));
     sql.exec('COMMIT');
   } catch (error) { try { sql.exec('ROLLBACK'); } finally { sql.close(); } throw error; }
   const getBot = botId => sql.prepare('SELECT * FROM bots WHERE botId=?').get(botId) ?? null;
@@ -36,7 +38,7 @@ export function openDatabase(filename) {
     onChatObserved(fn){chatObservers.add(fn);return ()=>chatObservers.delete(fn);},
     transaction(fn) { sql.exec('BEGIN IMMEDIATE'); try { const result = fn(); if (result?.then) throw new Error('Transactions must be synchronous'); sql.exec('COMMIT'); return result; } catch (error) { sql.exec('ROLLBACK'); throw error; } },
     registerBot(bot) {
-      sql.prepare('INSERT INTO bots(botId,telegramId,username,ownerId,defaultModel) VALUES(?,?,?,?,?)').run(bot.botId, bot.telegramId, bot.username, bot.ownerId, bot.defaultModel ?? 'gpt-6.1-sol');
+      sql.prepare('INSERT INTO bots(botId,telegramId,username,ownerId,defaultModel,defaultEffort) VALUES(?,?,?,?,?,?)').run(bot.botId, bot.telegramId, bot.username, bot.ownerId, bot.defaultModel ?? 'gpt-6.1-sol', bot.defaultEffort ?? null);
       createUsageStore(db).sync();
     },
     getBot,
@@ -54,7 +56,7 @@ export function openDatabase(filename) {
       sql.prepare('UPDATE chats SET agentEnabled=1 WHERE botId=? AND chatId=?').run(botId,chatId);
       const bot = getBot(botId); if (!bot) throw new Error('Unknown bot');
       const agentId = 'a' + randomUUID().replaceAll('-', '');
-      sql.prepare('INSERT INTO agents(agentId,botId,chatId,model,createdAt) VALUES(?,?,?,?,?)').run(agentId, botId, chatId, bot.defaultModel, Date.now());
+      sql.prepare('INSERT INTO agents(agentId,botId,chatId,model,effort,createdAt) VALUES(?,?,?,?,?,?)').run(agentId, botId, chatId, bot.defaultModel, bot.defaultEffort, Date.now());
       return this.agent(botId, chatId);
     },
     migrateChat(botId,oldId,chat) {

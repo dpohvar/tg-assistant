@@ -95,7 +95,7 @@ test('schema 16 upgrade retires legacy Wordle registrations while guest data sur
   db=openDatabase(file);try{
     store=createGuestStore(db,{now:()=>2000});assert.equal(store.get(scope,request.guestRequestId).queryId,'retained');
     assert.equal(store.publications(scope,request.guestRequestId)[0].inlineMessageId,'retained-inline');
-    assert.equal(db.sql.prepare('SELECT max(version) v FROM schema_migrations').get().v,21);
+    assert.equal(db.sql.prepare('SELECT max(version) v FROM schema_migrations').get().v,22);
     assert.equal(db.sql.prepare("SELECT count(*) n FROM widgets WHERE widgetId='wordle'").get().n,0);
     assert.equal(db.sql.prepare("SELECT count(*) n FROM widget_views WHERE viewId='old-view'").get().n,0);
     db.sql.prepare("DELETE FROM agents WHERE agentId='a'").run();assert.equal(db.sql.prepare('SELECT count(*) n FROM guest_requests').get().n,0);

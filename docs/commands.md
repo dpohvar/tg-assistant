@@ -57,15 +57,17 @@ All forms require Admin. A selected chat must already have an agent.
 
 | Command | Result |
 |---|---|
-| `/agent model [AGENT_ID]`, `/agent model in CHAT_ID` | Current or selected model |
-| `/agent model default` | Default for new agents |
-| `/agent model set MODEL_NAME` | Change the current agent |
-| `/agent model set AGENT_ID MODEL_NAME`, `/agent model set in CHAT_ID MODEL_NAME` | Change a selected agent |
-| `/agent model set * MODEL_NAME` | Change all existing agents, including disabled ones |
-| `/agent model set default MODEL_NAME` | Change only the default for new agents |
-| `/agent models` | Available runtime model names |
+| `/agent model [AGENT_ID]`, `/agent model in CHAT_ID` | Current or selected model and effort |
+| `/agent model default` | Model and effort default for new agents |
+| `/agent model set MODEL_NAME [EFFORT]` | Change the current agent |
+| `/agent model set AGENT_ID MODEL_NAME [EFFORT]`, `/agent model set in CHAT_ID MODEL_NAME [EFFORT]` | Change a selected agent |
+| `/agent model set * MODEL_NAME [EFFORT]` | Change all existing agents, including disabled ones |
+| `/agent model set default MODEL_NAME [EFFORT]` | Change only the default for new agents |
+| `/agent effort [AGENT_ID\|in CHAT_ID\|default]` | Show the selected effort |
+| `/agent effort set [AGENT_ID\|in CHAT_ID\|*\|default] EFFORT` | Change the selected effort |
+| `/agent models` | Runtime model names and supported efforts; underline marks its recommended effort |
 
-The model must appear in the runtime catalog. Changes apply next turn without interrupting work or clearing context. Changing existing agents does not change the default; changing the default does not update existing agents. See [Agent contract](agent-contract.md).
+The model and effort must be supported by the runtime catalog. Omitting effort when changing a model retains the saved effort and rejects an incompatible combination. If a migrated setting is unresolved, the catalog recommendation is selected. Bulk updates validate every target before changing any of them. Changes apply next turn without interrupting work or clearing context. Changing existing agents does not change the default; changing the default does not update existing agents. `unresolved` means the controller has not yet determined a concrete value; it is not a selectable effort. See [Agents](agents.md).
 
 ## Inter-agent message log
 

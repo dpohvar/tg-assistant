@@ -32,7 +32,7 @@ test("upgrade retires legacy registrations and queues, preserving confirmed clea
     legacyDatabase(file);
     const db = openDatabase(file);
     try {
-      assert.equal(db.sql.prepare("SELECT MAX(version) AS n FROM schema_migrations").get().n, 21);
+      assert.equal(db.sql.prepare("SELECT MAX(version) AS n FROM schema_migrations").get().n, 22);
       assert.equal(db.sql.prepare("SELECT count(*) n FROM widgets").get().n, 0);
       assert.equal(db.sql.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name='widget_events'").get().n, 0);
       assert.equal(db.sql.prepare("SELECT count(*) n FROM widget_views").get().n, 0);

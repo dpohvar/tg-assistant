@@ -8,6 +8,7 @@ import { openDatabase } from './storage/database.mjs';
 import { createTelegram } from './telegram/api.mjs';
 import { poll } from './telegram/polling.mjs';
 import { CodexAgent } from './codex/threads.mjs';
+import { reconcileModelSettings } from './codex/model-reconcile.mjs';
 import { agentFailureDiagnostic } from './codex/diagnostics.mjs';
 import { createController } from './controller.mjs';
 import { retention } from './storage/retention.mjs';
@@ -32,6 +33,17 @@ for (const bot of config.initialBots ?? []) {
   db.sql.prepare('UPDATE bots SET secretRef=? WHERE botId=?').run(bot.tokenFile, bot.botId);
 }
 const agent = new CodexAgent({ db, config });
+let modelReconcileJob, initialModelReconciliation = true, modelReconciliationStopped = false, pendingModelSettings = [];
+const reconcileModels = () => {
+  if (modelReconciliationStopped || modelReconcileJob) return modelReconcileJob;
+  modelReconcileJob = reconcileModelSettings({db,models:()=>agent.models(),onlyUnresolved:!initialModelReconciliation,pending:pendingModelSettings,log:change=>console.info('model_setting_repaired',JSON.stringify(change))})
+    .then(result=>{ initialModelReconciliation = false; pendingModelSettings = result.pending; if(result.unresolved) console.error('model_settings_unresolved',result.unresolved); })
+    .catch(()=>console.error('model_catalog_unavailable'))
+    .finally(()=>{modelReconcileJob=undefined;});
+  return modelReconcileJob;
+};
+await Promise.race([reconcileModels(),new Promise(resolve=>setTimeout(resolve,2000))]);
+const modelReconcileTimer = setInterval(reconcileModels,60000);
 const keyPath = path.join(config.dataDir, 'secrets', 'cursor-key'); fs.mkdirSync(path.dirname(keyPath), { recursive: true, mode: 0o700 });
 if (!fs.existsSync(keyPath)) fs.writeFileSync(keyPath, randomBytes(32), { flag: 'wx', mode: 0o600 });
 const controller = createController({ db, telegram, agent, config, cursorKey: fs.readFileSync(keyPath), onError: error => console.error('agent_failed',JSON.stringify(agentFailureDiagnostic(error))) });
@@ -47,4 +59,4 @@ config.onBotRemoved = botId => pollers.remove(botId);
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stop.abort(); controller.close(); void pollers.close(); });
 try {
   await startBot('master'); await Promise.all(db.sql.prepare('SELECT botId FROM bots').all().map(({botId})=>startBot(botId))); fs.writeFileSync(readyPath, readyIdentity, { mode: 0o600 }); await pollers.wait();
-} finally { fs.rmSync(readyPath, { force: true }); clearInterval(cleanupTimer); controller.close(); await pollers.close(); await controller.idle(); await cleanupJob; db.close(); releaseLock(); }
+} finally { modelReconciliationStopped=true; clearInterval(modelReconcileTimer); fs.rmSync(readyPath, { force: true }); clearInterval(cleanupTimer); controller.close(); await pollers.close(); await controller.idle(); await cleanupJob; await modelReconcileJob; db.close(); releaseLock(); }

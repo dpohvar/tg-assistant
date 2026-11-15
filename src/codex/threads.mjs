@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { RpcProcess } from './rpc.mjs';
+import { listModels } from './model-catalog.mjs';
 import {createUsageStore} from '../storage/usage.mjs';
 import {createMcpStore} from '../mcp/store.mjs';
 import {isolatedMcpArgs,testMcpRuntime} from '../mcp/runtime.mjs';
@@ -233,13 +234,14 @@ export class CodexAgent {
     const originalCount=events.length;
     events=this.filterEvents?.(scope,events)??events;
     if(originalCount&&!events.length)return;
-    this.context.bind(scope.agentId,{threadId:s.threadId,sessionEpoch:s.contextEpoch,model:this.db.agent(scope.botId,scope.chatId).model});
+    const turnSettings = this.db.agent(scope.botId,scope.chatId);
+    this.context.bind(scope.agentId,{threadId:s.threadId,sessionEpoch:s.contextEpoch,model:turnSettings.model});
     events=contextEvents(this.context.snapshot(scope.agentId),events);
     if(!s.persisted){this.db.sql.prepare('UPDATE agents SET threadId=?,threadRulesVersion=? WHERE agentId=?').run(s.threadId,s.rulesVersion,scope.agentId);s.persisted=true;}
     if (!s.pendingChildren.size) s.childFailure = null;
     const binding={scope:{...scope},invoke,workId,closed:false};s.pendingBinding=binding;
     this.onAvailability(scope.agentId,'working');s.accountingActive=true;
-    const result=await startTurn(s.rpc,{threadId:s.threadId,model:this.db.agent(scope.botId,scope.chatId).model,input:[{type:'text',text:JSON.stringify(events),text_elements:[]}]},{onIdentity:id=>{
+    const result=await startTurn(s.rpc,{threadId:s.threadId,model:turnSettings.model,...(turnSettings.effort ? {effort:turnSettings.effort} : {}),input:[{type:'text',text:JSON.stringify(events),text_elements:[]}]},{onIdentity:id=>{
       s.turnId=id;binding.turnId=id;this.context.turn(scope.agentId,id);if(!binding.closed)s.bindings.set(`${s.threadId}:${id}`,binding);this.onTurnBound?.(scope.agentId,workId,{threadId:s.threadId,turnId:id});stage='turn_wait';
     }});s.turnId=null;
     await this.reportMcpStatus(scope.botId,s.rpc);
@@ -288,11 +290,12 @@ export class CodexAgent {
     if (!this.catalog) {
       const env = { ...process.env, CODEX_HOME: this.config.codexHome }; for (const k of Object.keys(env)) if (/TOKEN|SECRET|PASSWORD|API_KEY/i.test(k)) delete env[k];
       this.catalog = new RpcProcess({ executable: this.config.codexExecutable, args: ['app-server', '--stdio', '--strict-config'], cwd: this.config.codexHome, env });
-      this.processes.add(this.catalog); this.catalog.exited.finally(() => this.processes.delete(this.catalog));
-      this.catalogReady = this.catalog.request('initialize', { clientInfo: { name: 'tg_catalog', version: '0.1' }, capabilities: { experimentalApi: true } }).then(() => this.catalog.notify('initialized'));
+      const rpc = this.catalog;
+      this.processes.add(rpc); rpc.exited.finally(() => { this.processes.delete(rpc); if (this.catalog === rpc) this.catalog = undefined; });
+      this.catalogReady = rpc.request('initialize', { clientInfo: { name: 'tg_catalog', version: '0.1' }, capabilities: { experimentalApi: true } }).then(() => rpc.notify('initialized')).catch(error=>{ if(this.catalog===rpc)this.catalog=undefined; void rpc.close().catch(()=>{}); throw error; });
     }
     await this.catalogReady; return this.catalog;
   }
-  async models() { return (await (await this.catalogRpc()).request('model/list', {})).data; }
+  async models() { return listModels(await this.catalogRpc()); }
   close() { this.closed=true;for(const pending of [...this.startups.values(),...this.tests])pending.abort();const closing = [...this.processes].map(rpc => rpc.close()); this.catalog?.close(); for (const s of this.sessions.values()){s.deleted=true;s.rpc.close();}this.sessions.clear(); return Promise.allSettled(closing); }
 }

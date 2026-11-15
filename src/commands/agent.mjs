@@ -2,6 +2,7 @@ import { parseTarget, pagination } from "./contract.mjs";
 import { range } from "./administrative.mjs";
 import { formatAgents } from "./agents-format.mjs";
 import { syntaxError } from "./arguments.mjs";
+import { selectModelPair, supportedEfforts } from '../codex/model-catalog.mjs';
 export async function handleAgent({
   admin,
   group,
@@ -133,42 +134,58 @@ export async function handleAgent({
   }
   if (action === "models") {
     if (parts.length) throw syntaxError("No arguments allowed.");
-    await send((await deps.models()).map((x) => x.model).join("\n"));
+    const models = await deps.models();
+    let text = '', entities = [];
+    for (const item of models) {
+      const efforts = supportedEfforts(item);
+      let line = item.model + ': ' + (efforts.join(', ') || 'unavailable');
+      if (text.length + line.length + 1 > 3900) { text += '\n[truncated]'; break; }
+      if (text) text += '\n';
+      const offset = text.length;
+      entities.push({type:'pre',offset,length:item.model.length});
+      const index = efforts.indexOf(item.defaultReasoningEffort);
+      if (index >= 0) entities.push({type:'underline',offset:offset+item.model.length+2+efforts.slice(0,index).join(', ').length+(index ? 2 : 0),length:efforts[index].length});
+      text += line;
+    }
+    await send({text:text || 'No models available.',entities});
     return true;
   }
-  if (action === "model") {
+  if (action === "model" || action === 'effort') {
     const set = parts[0] === "set";
     if (set) parts.shift();
-    const model = set ? parts.pop() : undefined;
-    let records,
-      def = parts.length === 1 && parts[0] === "default";
-    if (def) records = [];
-    else {
-      const v = target(parseTarget(parts, { star: set }));
-      records = Array.isArray(v) ? v : [v.a];
-      if (records.some((x) => !x)) throw syntaxError("Agent not found.");
-    }
+    let catalog, targetParts=[], values=[];
     if (set) {
-      if (!(await deps.models()).some((x) => x.model === model))
-        throw syntaxError("Model not available.");
-      if (def)
-        db.sql
-          .prepare("UPDATE bots SET defaultModel=? WHERE botId=?")
-          .run(model, botId);
-      else
-        db.transaction(() => {
-          for (const a of records)
-            db.sql
-              .prepare("UPDATE agents SET model=? WHERE agentId=?")
-              .run(model, a.agentId);
-        });
-      await send("Model saved for the next turn");
-    } else
-      await send(
-        def
-          ? db.getBot(botId).defaultModel
-          : records.map((a) => a.model).join("\n"),
-      );
+      catalog = await deps.models();
+      if (parts[0] === 'in') targetParts = parts.splice(0,2);
+      else if (['*','default'].includes(parts[0])) targetParts = parts.splice(0,1);
+      else if (parts.length > 1 && db.sql.prepare('SELECT 1 FROM agents WHERE botId=? AND agentId=?').get(botId,parts[0])) {
+        if (action === 'model' && catalog.some(x => x.model === parts[0])) throw syntaxError('Ambiguous target; use in CHAT_ID.');
+        targetParts = parts.splice(0,1);
+      }
+      values = parts;
+      if (values.length < 1 || values.length > (action === 'model' ? 2 : 1)) throw syntaxError('Invalid model or effort arguments.');
+    } else targetParts = parts;
+    const def = targetParts.length === 1 && targetParts[0] === 'default';
+    let records;
+    if (def) { const bot = db.getBot(botId); records = [{model:bot.defaultModel,effort:bot.defaultEffort}]; }
+    else { const v = target(parseTarget(targetParts,{star:set})); records = Array.isArray(v) ? v : [v.a]; if (records.some(x=>!x)) throw syntaxError('Agent not found.'); }
+    if (!set) { await send(records.map(a=>action === 'model' ? `Model: ${a.model}\nEffort: ${a.effort ?? 'unresolved'}` : `Effort: ${a.effort ?? 'unresolved'}`).join('\n')); return true; }
+    if (action === 'model' && !catalog.some(x=>x.model===values[0])) throw syntaxError(`Model not available: ${values[0]}.`);
+    if (!records.length) { await send('No agents found.'); return true; }
+    const updates = records.map(a => {
+      const model = action === 'model' ? values[0] : a.model;
+      const entry = catalog.find(x=>x.model===model);
+      if (!entry) throw syntaxError(`Model not available: ${model}.`);
+      const requested = action === 'effort' ? values[0] : values[1] ?? a.effort;
+      const effort = requested ?? selectModelPair(catalog,model,null)?.effort;
+      if (!effort || !supportedEfforts(entry).includes(effort)) throw syntaxError(`Effort not supported for model ${model}${a.agentId ? ` (agent ${a.agentId})` : ''}.`);
+      return {a,model,effort};
+    });
+    db.transaction(()=>{ for (const u of updates) {
+      if (def) db.sql.prepare('UPDATE bots SET defaultModel=?,defaultEffort=? WHERE botId=?').run(u.model,u.effort,botId);
+      else db.sql.prepare('UPDATE agents SET model=?,effort=? WHERE botId=? AND agentId=?').run(u.model,u.effort,botId,u.a.agentId);
+    }});
+    await send(`${action === 'model' ? 'Model and effort' : 'Effort'} saved for the next turn`);
     return true;
   }
   throw syntaxError("Unknown agent action.");
