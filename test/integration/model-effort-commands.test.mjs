@@ -29,7 +29,7 @@ test('bulk effort changes are atomic and defaults only affect future agents',asy
  await f.send('/agent effort set default high');assert.equal(f.db.getBot('b').defaultEffort,'high');assert.equal(f.db.agent('b',1).effort,'high');
 });
 test('model catalog includes underlined recommendation and permission checks',async t=>{
- const f=fixture(t);await f.send('/agent models');const r=f.replies.at(-1);assert.match(r.text,/m1: low, high/);assert.ok(r.entities.some(x=>x.type==='pre'));assert.ok(r.entities.some(x=>x.type==='underline'));
+ const f=fixture(t);await f.send('/agent models');const r=f.replies.at(-1);assert.match(r.text,/m1: low, high/);assert.ok(r.entities.some(x=>x.type==='code' && r.text.slice(x.offset,x.offset+x.length)==='m1'));assert.ok(r.entities.some(x=>x.type==='underline'));
  await f.send('/agent effort',2);assert.match(f.replies.at(-1).text,/Access denied/);
 });
 test('explicit agent and chat targets and default model enforce effort compatibility',async t=>{

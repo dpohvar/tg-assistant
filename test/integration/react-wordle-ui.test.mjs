@@ -33,6 +33,7 @@ async function waitFor(predicate,timeoutMs=5000,diagnostics=()=>undefined){
 }
 
 test("fresh Wordle assets publish Players and a separate launcher with a private game",{timeout:process.platform === "win32" ? 300000 : 120000},async t=>{
+  if(process.env.TG_TEST_WORDLE_UI!=="1"){t.skip("Set TG_TEST_WORDLE_UI=1 when verifying widget engine changes");return;}
   const executable=process.env.CODEX_EXECUTABLE??(process.platform==="win32"
     ?path.join(process.env.LOCALAPPDATA??"","Programs","OpenAI","Codex","bin","codex.exe")
     :"/usr/local/bin/codex");

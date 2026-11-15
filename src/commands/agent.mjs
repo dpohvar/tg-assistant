@@ -142,7 +142,7 @@ export async function handleAgent({
       if (text.length + line.length + 1 > 3900) { text += '\n[truncated]'; break; }
       if (text) text += '\n';
       const offset = text.length;
-      entities.push({type:'pre',offset,length:item.model.length});
+      entities.push({type:'code',offset,length:item.model.length});
       const index = efforts.indexOf(item.defaultReasoningEffort);
       if (index >= 0) entities.push({type:'underline',offset:offset+item.model.length+2+efforts.slice(0,index).join(', ').length+(index ? 2 : 0),length:efforts[index].length});
       text += line;

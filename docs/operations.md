@@ -140,6 +140,14 @@ Run `npm test` after installation/upgrade. With system Chromium and Poppler avai
 TG_READERS_NATIVE=1 npm test
 ```
 
+The slow native Wordle UI integration test is skipped by default. Run it when changing the widget engine, with the Codex sandbox available:
+
+```sh
+TG_TEST_WORDLE_UI=1 node --test test/integration/react-wordle-ui.test.mjs
+```
+
+In PowerShell, use `$env:TG_TEST_WORDLE_UI='1'; node --test test/integration/react-wordle-ui.test.mjs` and remove the environment variable afterwards. Set `CODEX_EXECUTABLE` if Codex is not at the default path. If the executable is unavailable, the test reports a skip; a skip is not a passing native verification.
+
 Without this variable, three native-reader integration tests are skipped. Offline/fake-provider tests do not prove Telegram access, Codex authentication, or kernel sandbox support. Before production on a new host or after a Codex upgrade, repeat a bounded live check with the real `tg-agent` profile: confirm permitted wiki/own-temp access and denial of controller/auth/secret files, other bots, and another agent's temp. Do not replace the profile with unrestricted access to make a failed probe pass. Check a real Telegram send and a native Codex turn; inspect external action results rather than treating a completed turn as acceptance. The contract is in [Agent contract](agent-contract.md), [Messaging](messaging.md), and [Security](security.md).
 
 For an offline check of system-skill access and sandbox boundaries using disposable synthetic files, run `node test/manual/system-skills-sandbox.mjs /opt/codex/bin/codex` as the service user, replacing the executable path with the configured one. The probe uses a temporary directory under the user's home; set `TG_SKILLS_PROBE_ROOT` to another writable directory outside the system temporary directory if necessary. It neither authenticates nor contacts the model or Telegram. After upgrading the service, restart the controller to apply the new session profile. A real image generation and Telegram delivery still require a separate live check.

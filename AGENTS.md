@@ -15,5 +15,6 @@
 
 - Preserve unrelated local changes and user-created files. Use an isolated branch/worktree for substantial changes.
 - Run verification appropriate to the change. For documentation changes, check local links, examples, and references from source and tests; run affected tests if those references change.
+- Run the opt-in native Wordle UI integration test when changing the widget engine; otherwise leave it disabled. See [operations](docs/operations.md) for the command.
 - Report what changed, which verification ran, any remaining limitations, and which wiki articles were updated.
 - Commit, push, and merge only when authorized by the user. An explicit instruction to merge after successful verification is sufficient authorization.
