@@ -24,7 +24,7 @@ Managers and higher roles may add a bot to groups, supergroups, or channels. Gro
 | Read/write permanent files | The shared workspace of its bot |
 | Read/write temporary files | Its own `.temp/AGENT_ID/` |
 
-Another enabled chat agent must act through delegation. A passive basic group is not a cross-chat write destination. Foreign private chat history remains inaccessible even if the foreign agent is stopped. Private agent identities are discoverable for coordination, but their private chat/user IDs are omitted from foreign agent listings and interagent envelopes.
+Another enabled chat agent must act through delegation. A passive basic group is not a cross-chat write destination. Foreign private chat history remains inaccessible even if the foreign agent is stopped. Private agent identities are discoverable for coordination, but their private chat/user IDs are omitted from foreign agent listings and interagent envelopes. `agent_info` intentionally exposes the private chat user's current application role alongside the agent identity, without exposing the ID; it omits the role for public-chat agents. The role is a snapshot, not a grant of additional tools or proof that the user personally authored an agent message.
 
 ## Sandbox and network
 
