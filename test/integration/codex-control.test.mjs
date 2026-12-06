@@ -38,3 +38,12 @@ test('ACK without terminal evidence is unknown and releases listeners',async()=>
 test('root start correlates exact ACK identity even when stale and current terminal events precede it',async()=>{
  const rpc=new EventEmitter();rpc.request=async()=>{rpc.emit('notification',{method:'turn/completed',params:{threadId:'root',turn:{id:'old',status:'failed'}}});rpc.emit('notification',{method:'turn/completed',params:{threadId:'root',turn:{id:'new',status:'completed'}}});return {turn:{id:'new'}};};const identities=[];const result=await startTurn(rpc,{threadId:'root'},{onIdentity:id=>identities.push(id),timeout:100});assert.equal(result.params.turn.id,'new');assert.deepEqual(identities,['new']);assert.equal(rpc.listenerCount('notification'),0);
 });
+test('root turn can run for two hours before timing out',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const rpc=new EventEmitter();rpc.request=async()=>({turn:{id:'active'}});
+ let outcome='pending';const result=startTurn(rpc,{threadId:'root'}).then(()=>{outcome='completed';},error=>{outcome=error.code;});
+ await Promise.resolve();await Promise.resolve();
+ t.mock.timers.tick(600001);await Promise.resolve();assert.equal(outcome,'pending');
+ t.mock.timers.tick(6599998);await Promise.resolve();assert.equal(outcome,'pending');
+ t.mock.timers.tick(1);await result;assert.equal(outcome,'codex_event_timeout');assert.equal(rpc.listenerCount('notification'),0);
+});

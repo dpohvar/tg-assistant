@@ -1,5 +1,5 @@
 // Native control evidence is deliberately independent of the model work queue.
-export function startTurn(rpc,params,{onIdentity=()=>{},timeout=600000}={}){
+export function startTurn(rpc,params,{onIdentity=()=>{},timeout=7200000}={}){
  return new Promise((resolve,reject)=>{
   const early=new Map();let id,finished=false;
   const cleanup=()=>{clearTimeout(timer);rpc.off('notification',observe);rpc.off('closed',closed);};

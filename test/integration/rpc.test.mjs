@@ -10,3 +10,11 @@ test('RPC correlates requests, notifications and rejects unattended approvals', 
   const rejection = rpc.waitFor(m => m.method === 'rejected');
   await rpc.request('permission'); await rejection;
 });
+test('background event wait allows two hours before timing out', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const rpc={waiters:new Set()};let outcome='pending';
+  const result=RpcProcess.prototype.waitFor.call(rpc,()=>false).then(()=>{outcome='completed';},error=>{outcome=error.code;});
+  t.mock.timers.tick(600001);await Promise.resolve();assert.equal(outcome,'pending');
+  t.mock.timers.tick(6599998);await Promise.resolve();assert.equal(outcome,'pending');
+  t.mock.timers.tick(1);await result;assert.equal(outcome,'codex_event_timeout');assert.equal(rpc.waiters.size,0);
+});

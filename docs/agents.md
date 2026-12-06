@@ -45,6 +45,8 @@ Every agent has a fixed 200 ms collection window before dispatch or steer. Event
 
 The root agent receives a batch when idle. During a recognized root wait for subagents, the controller may steer new events into the active turn. Waiting for a shell command is not automatically the same as the recognized subagent wait. Active image generation alone does not guarantee immediate processing of new input; root availability determines it.
 
+The controller allows up to two hours for a root turn, measured from the start request until its completion event. Tool activity and steered messages do not reset this limit. If the root turn completes while its subagents are still running, a separate two-hour limit applies to waiting for those subagents. Timeout is a technical failure: the controller clears the waiting queue and closes the agent session. Completed external effects are not undone. RPC requests and context compaction have separate shorter timeouts. See [agent control](agent-control.md) for cancellation and continuation.
+
 | Queue readiness and observed activity (in priority order) | Telegram action |
 |---|---|
 | A new event can start processing immediately, including a recognized steerable root wait | None, even during background image generation |

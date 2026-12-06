@@ -43,7 +43,7 @@ export class RpcProcess extends EventEmitter {
       for (const w of [...this.waiters]) if (w.predicate(m)) { this.waiters.delete(w); w.resolve(m); }
     }
   }
-  waitFor(predicate, timeout = 600000) {
+  waitFor(predicate, timeout = 7200000) {
     if (this.failure) return Promise.reject(this.failure);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.waiters.delete(w); reject(Object.assign(new Error('Codex event timed out.'),{code:'codex_event_timeout'})); }, timeout);
