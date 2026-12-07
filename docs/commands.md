@@ -65,9 +65,9 @@ All forms require Admin. A selected chat must already have an agent.
 | `/agent model set default MODEL_NAME [EFFORT]` | Change only the default for new agents |
 | `/agent effort [AGENT_ID\|in CHAT_ID\|default]` | Show the selected effort |
 | `/agent effort set [AGENT_ID\|in CHAT_ID\|*\|default] EFFORT` | Change the selected effort |
-| `/agent models` | Runtime model names in code formatting and supported efforts; underline marks the recommended effort |
+| `/agent models` | Runtime model names in code formatting and supported efforts; `(hidden)` marks hidden catalog models and underline marks the recommended effort |
 
-The model and effort must be supported by the runtime catalog. Omitting effort when changing a model retains the saved effort and rejects an incompatible combination. If a migrated setting is unresolved, the catalog recommendation is selected. Bulk updates validate every target before changing any of them. Changes apply next turn without interrupting work or clearing context. Changing existing agents does not change the default; changing the default does not update existing agents. `unresolved` means the controller has not yet determined a concrete value; it is not a selectable effort. See [Agents](agents.md).
+The model and effort must be supported by the runtime catalog, including its hidden entries. A listed model is not a guarantee of access or successful inference. Omitting effort when changing a model retains the saved effort and rejects an incompatible combination. If a migrated setting is unresolved, the catalog recommendation is selected. Bulk updates validate every target before changing any of them. Changes apply next turn without interrupting work or clearing context. Changing existing agents does not change the default; changing the default does not update existing agents. `unresolved` means the controller has not yet determined a concrete value; it is not a selectable effort. See [Agents](agents.md).
 
 ## Inter-agent message log
 

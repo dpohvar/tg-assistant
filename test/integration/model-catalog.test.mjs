@@ -28,3 +28,13 @@ test('reads all pages and fails if a later page fails or cursor repeats', async 
   assert.ok(page<=100);
   await assert.rejects(listModels({request:async()=>({data:[catalog[0],catalog[0]],nextCursor:null})}),/catalog/i);
 });
+
+test('includes hidden models from every catalog page and preserves a hidden selection', async () => {
+  const hidden = {model:'hidden-model',hidden:true,defaultReasoningEffort:'low',supportedReasoningEfforts:[{reasoningEffort:'low'}]};
+  const rpc = {request:async (_method,params) => params.cursor
+    ? {data:params.includeHidden ? [hidden] : [],nextCursor:null}
+    : {data:[catalog[0]],nextCursor:'next'}};
+  const models = await listModels(rpc);
+  assert.deepEqual(models,[catalog[0],hidden]);
+  assert.deepEqual(selectModelPair(models,'hidden-model','low'),{model:'hidden-model',effort:'low'});
+});

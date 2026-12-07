@@ -138,13 +138,14 @@ export async function handleAgent({
     let text = '', entities = [];
     for (const item of models) {
       const efforts = supportedEfforts(item);
-      let line = item.model + ': ' + (efforts.join(', ') || 'unavailable');
+      const prefix = item.model + (item.hidden ? ' (hidden)' : '') + ': ';
+      let line = prefix + (efforts.join(', ') || 'unavailable');
       if (text.length + line.length + 1 > 3900) { text += '\n[truncated]'; break; }
       if (text) text += '\n';
       const offset = text.length;
       entities.push({type:'code',offset,length:item.model.length});
       const index = efforts.indexOf(item.defaultReasoningEffort);
-      if (index >= 0) entities.push({type:'underline',offset:offset+item.model.length+2+efforts.slice(0,index).join(', ').length+(index ? 2 : 0),length:efforts[index].length});
+      if (index >= 0) entities.push({type:'underline',offset:offset+prefix.length+efforts.slice(0,index).join(', ').length+(index ? 2 : 0),length:efforts[index].length});
       text += line;
     }
     await send({text:text || 'No models available.',entities});

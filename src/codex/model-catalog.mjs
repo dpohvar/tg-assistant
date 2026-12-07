@@ -4,7 +4,7 @@ export async function listModels(rpc) {
   const cursors = new Set();
   let cursor;
   do {
-    const result = await rpc.request('model/list', cursor === undefined ? {} : {cursor});
+    const result = await rpc.request('model/list', cursor === undefined ? {includeHidden:true} : {includeHidden:true,cursor});
     if (!Array.isArray(result?.data)) throw new Error('Invalid model catalog.');
     for (const model of result.data) {
       if (typeof model?.model !== 'string' || !model.model || names.has(model.model)) throw new Error('Invalid model catalog.');
