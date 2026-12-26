@@ -49,3 +49,4 @@ The legacy standalone probes were copied from the original development checkout 
 - [Browse verification](browse-verification.md): automated evidence, independent review, bounded test runner and live acceptance limits.
 
 - [Role-based command menus](role-command-menus-design.md) and [implementation plan](plans/2026-12-26-role-command-menus.md): stage 1 of the interactive command panels, implemented and accepted on live bots. [Current behavior](../commands.md#command-menus).
+- [Agent and task panels](agent-task-panels-design.md) and [implementation plan](plans/2026-12-26-agent-task-panels.md): stage 2 of the interactive command panels, approved; implementation in progress.
