@@ -7,7 +7,7 @@ import {createTelegram} from '../../src/telegram/api.mjs';
 import {acquireLock} from '../../src/service/lock.mjs';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createController} from '../../src/controller.mjs';
-import {registerGroupCommands} from '../../src/commands/registration.mjs';
+import {registerGroupCommands} from '../helpers/group-menu.mjs';
 import {fixturePNG} from './inline-fixtures.mjs';
 
 if(!process.argv[2]||!process.argv[3])throw new Error('Explicit test credentials and observed group probe required.');

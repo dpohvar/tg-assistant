@@ -2,7 +2,7 @@ import { expireGenerated } from '../files/generated-source.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTelegram } from '../telegram/api.mjs';
-export function createMaster({ db, config, onBotAdded = () => {}, onBotRemoved = async () => {}, probeToken = token => createTelegram({ getToken: () => token }).call('registration', 'getMe') }) {
+export function createMaster({ db, config, onBotAdded = () => {}, onBotRemoved = async () => {}, rolesChanged = () => {}, probeToken = token => createTelegram({ getToken: () => token }).call('registration', 'getMe') }) {
   return async (name, args, message, reply) => {
     const respond = text => reply('master', message, text);
     if (name === 'newbot') {
@@ -21,7 +21,7 @@ export function createMaster({ db, config, onBotAdded = () => {}, onBotRemoved =
     if (name === 'bots') { if (args.length) throw new Error('No arguments expected'); const bots = db.sql.prepare('SELECT * FROM bots ORDER BY telegramId').all(); await respond(bots.map(b => `@${b.username} ${b.telegramId} owner ${b.ownerId}`).join('\n') || 'No records'); return; }
     const bot = db.sql.prepare('SELECT * FROM bots WHERE lower(username)=lower(?)').get((args[0] ?? '').replace(/^@/, ''));
     if (!bot) throw new Error('Unknown bot');
-    if (name === 'set_owner') { const userId = Number(args[1]); if (args.length !== 2 || !Number.isSafeInteger(userId) || userId <= 0) throw new Error('Invalid owner ID'); if(userId!==bot.ownerId) db.transaction(()=>{db.setRole(bot.botId,bot.ownerId,'admin');db.sql.prepare('UPDATE bots SET ownerId=? WHERE botId=?').run(userId,bot.botId);}); await respond('Owner changed'); return; }
+    if (name === 'set_owner') { const userId = Number(args[1]); if (args.length !== 2 || !Number.isSafeInteger(userId) || userId <= 0) throw new Error('Invalid owner ID'); if(userId!==bot.ownerId) {db.transaction(()=>{db.setRole(bot.botId,bot.ownerId,'admin');db.sql.prepare('UPDATE bots SET ownerId=? WHERE botId=?').run(userId,bot.botId);});rolesChanged(bot.botId,[bot.ownerId,userId]);} await respond('Owner changed'); return; }
     if (name === 'delete_bot') {
       if (args.length === 1) {
         const full=`/bot delete @${bot.username} ${bot.telegramId} all`,keep=`/bot delete @${bot.username} ${bot.telegramId}`;

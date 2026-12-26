@@ -59,7 +59,9 @@ import {createAgentControl} from './agents/control.mjs';
 import {updateControlReply} from './commands/replies.mjs';
 import {createMessageSerial} from './messages/serial.mjs';
 import {createButtonRollback} from './messages/button-rollback.mjs';
-export function createController({ db, telegram, agent, onError = () => {}, cursorKey, clock = Date.now, config,widgetService,fileSignal }) {
+const noCommandMenus={observe(){},rolesChanged(){},joined(){},migrated(){}};
+export function createController({ db, telegram, agent, onError = () => {}, cursorKey, clock = Date.now, config,widgetService,fileSignal,commandMenus=noCommandMenus }) {
+  const rolesChanged=(botId,userIds)=>commandMenus.rolesChanged(botId,userIds);
   let widgets,widgetEvents;
   const inlineStore=createInlineStore(db,{now:clock}),inlineRequests=createInlineRequests({now:clock,policy:inlinePolicy(config?.inline)});
   const inlineAvatars=createInlineAvatars({telegram,getBot:id=>db.getBot(id),getMasterId:()=>config?.masterTelegramId,now:clock});
@@ -452,7 +454,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
     try { return new TextDecoder('utf8', {fatal:true,ignoreBOM:true}).decode(bytes); }
     catch { throw new Error('Rules file must contain valid UTF-8 text.'); }
   });
-  const masterCommands = config ? createMaster({ db, config,
+  const masterCommands = config ? createMaster({ db, config, rolesChanged,
     onBotAdded: id => { deleting.delete(id); mcpOAuth.allowBot(id); gate.held.delete(id); config.onBotAdded?.(id); },
     onBotRemoved: async id => {
       commands.close(id);
@@ -529,7 +531,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
     enqueue:(scope,event,admit)=>{scopes.set(scope.agentId,lifecycle.scope(scope));if(gate.held.has(scope.botId))queue.setPaused(scope.agentId,true);return queue.enqueue(scope.agentId,event,'guest',admit);}});
   const widgetReady=guest.recover().catch(onError).then(()=>widgets?.recover().catch(onError)).then(()=>inlineEvents.drain());
   sayEvents=createSayEvents({db,store:ephemeralStore,messages:ephemeralMessages,telegram,queue,assertCurrent,onError,isUnavailable:(botId,chatId)=>lifecycle.closed||deleting.has(botId)||isStopping(botId,chatId),resolveScope:record=>{const scope=lifecycle.scope(record);scopes.set(record.agentId,scope);if(gate.held.has(record.botId))queue.setPaused(record.agentId,true);return scope;}});
-  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},stopAgent, setAgentState, agentStatus: id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length}), updateRules, readRulesFile, clearContext, models: () => agent.models(), websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
+  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},stopAgent, setAgentState, agentStatus: id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length}), updateRules, readRulesFile, clearContext, models: () => agent.models(), websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
   for (const record of db.sql.prepare('SELECT * FROM agents').all()) {if(!db.getChat(record.botId,record.chatId).agentEnabled)queue.setHeld(record.agentId,'disabled',true);if(record.stopPending)finishStop(record);else if(record.contextResetPending)resetContext(record);}
   const ready=control.recover().then(()=>widgetReady);
   return {
@@ -559,6 +561,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
       const privateRoute=m=>isEphemeral(m)||isEphemeral(m?.reply_to_message);
       if(privateRoute(update.edited_message)||privateRoute(update.edited_channel_post))return;
       if(update.edited_message&&isMcpAuthReply(update.edited_message,mcpOAuth,botId)){await commands.handle(botId,update.edited_message);return;}
+      if(commandMessage)commandMenus.observe(botId,commandMessage);
       if (commandMessage && await commands.handle(botId, commandMessage)) return;
       if(update.callback_query&&await browse.callback(botId,update.callback_query))return;
       if(privateRoute(commandMessage)||privateRoute(update.channel_post)){
@@ -612,7 +615,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
         if (['left', 'kicked'].includes(member.status)) { await stopAgent(botId, chat.id, { leave: false }); return; }
         if (chat.type === 'private' || !['member', 'administrator'].includes(member.status)) return;
         if ((roles[db.role(botId, from.id)] ?? 0) < roles.manager) { await telegram.call(botId, 'leaveChat', { chat_id: chat.id }); return; }
-        db.saveChat(botId, chat); return;
+        db.saveChat(botId, chat); commandMenus.joined(botId,chat.id); return;
       }
       const edited = Boolean(update.edited_message || update.edited_channel_post);
       const m = update.message ?? update.channel_post ?? update.edited_message ?? update.edited_channel_post;
@@ -621,7 +624,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
         const oldId=m.migrate_from_chat_id??m.chat.id,newChat=m.migrate_to_chat_id?{...m.chat,id:m.migrate_to_chat_id,type:'supergroup'}:m.chat;
         const a=db.agent(botId,oldId);
         if(a)queue.setHeld(a.agentId,'migration',true);
-        try{if(a){await queue.idleAgent(a.agentId);await agent.waitBackground?.(a.agentId);await gate.idleScope(a.agentId);}db.migrateChat(botId,oldId,newChat);clearChatActivity(botId,oldId);albums.clearChat(botId,oldId);if(a){agent.detach?.(a.agentId);lifecycle.invalidate(a.agentId);scopes.set(a.agentId,lifecycle.scope({botId,chatId:newChat.id,agentId:a.agentId}));}}
+        try{if(a){await queue.idleAgent(a.agentId);await agent.waitBackground?.(a.agentId);await gate.idleScope(a.agentId);}db.migrateChat(botId,oldId,newChat);commandMenus.migrated(botId,oldId);clearChatActivity(botId,oldId);albums.clearChat(botId,oldId);if(a){agent.detach?.(a.agentId);lifecycle.invalidate(a.agentId);scopes.set(a.agentId,lifecycle.scope({botId,chatId:newChat.id,agentId:a.agentId}));}}
         finally{if(a)queue.setHeld(a.agentId,'migration',false);}return;
       }
       if (m.chat.type === 'private' ? !db.role(botId, m.from?.id) : !db.getChat(botId, m.chat.id)) return;

@@ -6,12 +6,12 @@ import {createEphemeralStore} from '../../src/ephemeral/store.mjs';
 import {createEphemeralMessages} from '../../src/ephemeral/messages.mjs';
 import {dynamicTools} from '../../src/codex/threads.mjs';
 import {helpSections} from '../../src/commands/help.mjs';
-import {registerGroupCommands} from '../../src/commands/registration.mjs';
+import {menuFor} from '../../src/commands/registry.mjs';
 const chat={id:-100,type:'supergroup'};
 test('tool contracts expose private address alternatives and group users discover /say',async()=>{
   for(const name of ['read','edit','delete']){const s=dynamicTools.find(t=>t.name===name).inputSchema;assert(s.properties.ephemeralMessageId);assert(s.properties.receiverUserId);assert(s.oneOf.some(r=>r.required.includes('ephemeralMessageId')));}
   assert(dynamicTools.find(t=>t.name==='send').inputSchema.properties.ephemeral_message_parameters);
-  const calls=[];await registerGroupCommands({botId:'b',telegram:{call:async(...args)=>calls.push(args)}});assert(calls.every(c=>c[2].commands.some(d=>d.command==='say'&&d.is_ephemeral)));
+  assert(menuFor({role:null,group:true}).some(c=>c.command==='say'&&c.is_ephemeral));
   const help=helpSections({role:null,group:true});assert(help.say.commands.some(c=>c.syntax==='/say MESSAGE'));assert.match(help.say.description,/without.*role/i);
 });
 function fixture(t,{uploads}={}){

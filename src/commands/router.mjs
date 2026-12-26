@@ -413,6 +413,7 @@ function createCommandRouter(deps) {
                 .prepare("UPDATE bots SET ownerId=? WHERE botId=?")
                 .run(id, botId);
             });
+          if (id !== bot.ownerId) deps.rolesChanged?.(botId, [bot.ownerId, id]);
           await send(
             `Owner: ${id}; previous owner: ${id === bot.ownerId ? "owner" : "admin"}`,
           );

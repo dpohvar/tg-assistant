@@ -8,7 +8,7 @@ import {acquireLock} from '../../src/service/lock.mjs';
 import {createTelegram} from '../../src/telegram/api.mjs';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createController} from '../../src/controller.mjs';
-import {registerGroupCommands} from '../../src/commands/registration.mjs';
+import {registerGroupCommands} from '../helpers/group-menu.mjs';
 
 if(!process.argv[2]||!process.argv[3])throw new Error('Explicit test config and completed group probe required.');
 const configFile=path.resolve(process.argv[2]),credentials=JSON.parse(fs.readFileSync(configFile,'utf8'));

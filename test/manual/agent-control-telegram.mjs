@@ -3,7 +3,7 @@
 import fs from 'node:fs';import path from 'node:path';import {randomBytes} from 'node:crypto';
 import {openDatabase} from '../../src/storage/database.mjs';import {CodexAgent} from '../../src/codex/threads.mjs';
 import {createController} from '../../src/controller.mjs';import {createTelegram} from '../../src/telegram/api.mjs';
-import {acquireLock} from '../../src/service/lock.mjs';import {registerGroupCommands} from '../../src/commands/registration.mjs';
+import {acquireLock} from '../../src/service/lock.mjs';import {registerGroupCommands} from '../helpers/group-menu.mjs';
 const credentialFile=path.resolve(process.argv[2]),credentials=JSON.parse(fs.readFileSync(credentialFile,'utf8')),native=JSON.parse(fs.readFileSync(process.argv[3],'utf8')),previous=JSON.parse(fs.readFileSync(process.argv[4],'utf8'));
 if(credentials.username!=='dpohvar_test_pub_bot'||credentials.controllerActive!==false||!credentials.token||!previous.stoppedAt||!Number.isSafeInteger(previous.groupId))throw Error('Designated test configuration and completed observed group required.');
 const release=acquireLock(path.join(path.dirname(credentialFile),'inline-calibration.lock'));

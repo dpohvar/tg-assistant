@@ -26,6 +26,7 @@ export function createAdministrativeCommands({
   inviteUpload,
   uploadSucceeded,
   isBotAddress,
+  rolesChanged = () => {},
 }) {
   const access = createAccess(db);
   const privateCommands = new Set([
@@ -197,11 +198,14 @@ export function createAdministrativeCommands({
             throw new Error(
               "Invalid user or role. Admin can manage only user/manager roles.",
             );
-          if (name === "set_user") db.setRole(botId, userId, newRole);
-          else {
+          if (name === "set_user") {
+            db.setRole(botId, userId, newRole);
+            rolesChanged(botId, [userId]);
+          } else {
             db.sql
               .prepare("DELETE FROM roles WHERE botId=? AND userId=?")
               .run(botId, userId);
+            rolesChanged(botId, [userId]);
             await stopAgent(botId, userId, { leave: false });
           }
           result = "Saved";

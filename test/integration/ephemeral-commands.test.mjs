@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {registerGroupCommands} from '../../src/commands/registration.mjs';
 import {createCommandReply} from '../../src/commands/replies.mjs';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createCommands} from '../../src/commands/router.mjs';
@@ -67,22 +66,6 @@ test('closing a bot invalidates in-flight command responses',async t=>{
   const work=router.handle('b',ephemeral({text:'/agent models'}));await new Promise(resolve=>setImmediate(resolve));router.close('b');release(['model']);await work;assert.equal(telegram.calls.length,0);
 });
 
-test('child group command lists declare native ephemeral commands for users and administrators',async()=>{
-  const calls=[];
-  await registerGroupCommands({botId:'child',telegram:{call:async(...args)=>calls.push(args)}});
-  assert.equal(calls.length,6);
-  assert.deepEqual(new Set(calls.map(c=>c[2].scope.type)),new Set(['all_group_chats','all_chat_administrators']));
-  assert.deepEqual(new Set(calls.map(c=>c[2].language_code)),new Set(['','en','ru']));
-  for(const [bot,method,args] of calls){
-    assert.equal(bot,'child');assert.equal(method,'setMyCommands');
-    assert(args.commands.every(c=>c.is_ephemeral===true&&c.description));
-    for(const command of ['help','agent','widget','upload','rules'])assert(args.commands.some(c=>c.command===command));
-    assert(args.commands.length<=100);
-  }
-});
-test('master commands are not registered for groups',async()=>{
-  await registerGroupCommands({botId:'master',telegram:{call:()=>assert.fail('master registration')}});
-});
 for(const kind of ['message','edited_message','callback_query','quoted-private'])test(`deferred ephemeral ${kind} never reaches ordinary history or agent delivery`,async t=>{
   const db=openDatabase(':memory:');db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});db.ensureAgent('b',-100);
   const batches=[],telegram=transport(),controller=createController({db,clock:()=>100000,config:{},telegram,agent:{run:async(_scope,events)=>batches.push(events)}});

@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createController} from '../../src/controller.mjs';
-import {registerGroupCommands} from '../../src/commands/registration.mjs';
+import {menuFor} from '../../src/commands/registry.mjs';
 
 for(const ephemeral of [false,true])test(`controller routes ${ephemeral?'ephemeral':'ordinary'} browse callbacks without enabling an agent`,async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'browse-controller-')),db=openDatabase(':memory:');
@@ -37,6 +37,5 @@ test('browse is registered as ephemeral and help is available only to administra
   const {helpSections,resolveHelpSection}=await import('../../src/commands/help.mjs');
   const owner=helpSections({role:'owner',group:true}),user=helpSections({role:'user',group:true});
   assert(owner.file.commands.some(c=>c.syntax==='/browse [DIR]'));assert.equal(user.file,undefined);assert.equal(resolveHelpSection(owner,'browse'),'file');
-  const calls=[];await registerGroupCommands({telegram:{call:async(...args)=>calls.push(args)},botId:'b'});
-  assert.equal(calls[0][2].commands.find(c=>c.command==='browse')?.is_ephemeral,true);
+  assert.equal(menuFor({role:'owner',group:true}).find(c=>c.command==='browse')?.is_ephemeral,true);
 });
