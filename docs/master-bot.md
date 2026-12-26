@@ -38,7 +38,7 @@ Create a Telegram bot and obtain its token through BotFather, then send `/bot ad
 
 Registration creates a separate bot directory and controller records, stores its token outside the wiki with restrictive permissions, and starts its Telegram poller. Set rules and authorize users through the child bot's [commands](commands.md). Chat connection and passive/active behavior are documented in [Channels and discussions](channels-and-discussions.md) and [Agents](agents.md).
 
-Master ownership assignment also accepts an unregistered user. This differs from the child `/owner set`, which requires the new owner to be authorized already. The old owner becomes admin; assigning the same owner leaves it unchanged. Other bot data and agent contexts remain. Ownership here is application ownership, not a BotFather transfer.
+Master ownership assignment also accepts an unregistered user. This differs from **Transfer ownership** in the child's [`/owner`](commands.md#ownership), which requires the new owner to be authorized already. The old owner becomes admin; assigning the same owner leaves it unchanged. Other bot data and agent contexts remain. Ownership here is application ownership, not a BotFather transfer.
 
 Token-bearing registration messages are never given to agents. The controller attempts to delete them from Telegram after success or failure; this cannot erase copies already held by clients. Bot info and lists do not return token values.
 

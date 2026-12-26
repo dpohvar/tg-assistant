@@ -65,7 +65,7 @@ At startup the controller checks stored pairs against the runtime catalog. An un
 
 Stopping an agent leaves the bot in the chat and keeps recording history. The active work finishes, its context is deleted, and future events are withheld. Notes, model, triggers, history, files, and tasks remain. Missed task occurrences accumulate with `missedReason: "agent_disabled"` and are offered after restart. Starting while a stop is still completing is refused; repeated completed starts/stops are safe.
 
-Removing a bot from a chat or using `/chat leave` is destructive for that chat: agent, context, notes, tasks, history, and temporary files are removed. Shared permanent files remain. A basic-group migration to a supergroup instead preserves the chat data and enabled state under the new chat ID.
+Removing a bot from a chat or pressing **Leave** in [`/chat`](commands.md#chats-and-group-triggers) is destructive for that chat: agent, context, notes, tasks, history, and temporary files are removed. Shared permanent files remain. A basic-group migration to a supergroup instead preserves the chat data and enabled state under the new chat ID.
 
 ## Coordination
 

@@ -8,7 +8,7 @@ Use an enabled private chat or group as the management agent. Its tasks can gene
 
 There is no special channel-to-management binding. All agents of a bot share access to its connected non-private history. Cross-chat message operations may target passive supergroups/channels, but cannot bypass an enabled agent in another chat. For isolated publishing, use a separate bot with its own management group.
 
-`chats` lists connected groups, supergroups, channels, and the caller's own private chat. `chat_info` returns allowed metadata such as `linked_chat_id`, photo, reaction policy, member count, and bot status when available. Administrator `/chat list` provides chat IDs for management. See [commands](commands.md) and [agent contract](agent-contract.md).
+`chats` lists connected groups, supergroups, channels, and the caller's own private chat. `chat_info` returns allowed metadata such as `linked_chat_id`, photo, reaction policy, member count, and bot status when available. Administrators see connected chats and their IDs in [`/chat`](commands.md#chats-and-group-triggers) under **💬 All chats**. See [commands](commands.md) and [agent contract](agent-contract.md).
 
 Ordinary message callback buttons do not reroute to the source agent in passive destinations. Widget view callbacks route to their owning widget, and inline action callbacks route to the agent that prepared them; these routes do not create a destination chat agent. URL buttons do not create callbacks. Forwarded/copied rich callback buttons become disabled by Telegram; forwarding does not preserve a usable lower inline callback keyboard. See [messaging](messaging.md), [widgets](widgets.md) and [inline mode](inline.md).
 

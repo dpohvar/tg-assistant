@@ -28,15 +28,6 @@ test('private child start explains inline activation without creating or enablin
   await commands.handle('b',{message_id:3,chat:{id:1,type:'private'},from:{id:1},text:'/start inline'});
   assert.match(calls.at(-1).text,/enabled/);assert.equal(db.agent('b',1).agentId,a.agentId);
 });
-test('leave replies in the current group before leaving it', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-leave-')), db = openDatabase(path.join(root, 'db.sqlite'));
-  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
-  db.registerBot({ botId: 'b1', telegramId: 42, username: 'test', ownerId: 1 }); db.saveChat('b1', { id: -1, type: 'group' }); db.ensureAgent('b1', -1);
-  const order = [];
-  const commands = createCommands({ db, config: { dataDir: root }, telegram: { call: async () => { order.push('reply'); } }, stopAgent: async () => { order.push('leave'); } });
-  await commands.handle('b1', { message_id: 5, chat: { id: -1, type: 'group' }, from: { id: 1 }, text: '/chat leave' });
-  assert.deepEqual(order, ['reply', 'leave']);
-});
 test('sensitive private commands in a group are handled without reaching agent history', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-secret-command-')), db = openDatabase(path.join(root, 'db.sqlite'));
   t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });

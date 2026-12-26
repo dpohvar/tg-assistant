@@ -21,12 +21,11 @@ test('clear waits for root and background, preserves queue and identity',async t
  finishChild();await f.c.idle();assert.equal(deleted.length,1);assert.equal(batches.length,2);assert.equal(batches[1][0].messageId,3);
  const current=f.db.agent('b',1);assert.equal(current.agentId,f.a.agentId);assert.equal(current.notes,'keep');assert.equal(current.threadId,null);
 });
-test('manager configures group triggers and clears current context; trigger activates loud mode',async t=>{
+test('a trigger activates loud mode and a manager clears the group context',async t=>{
  const batches=[];const f=setup(t,{run:async(s,e)=>batches.push(e),deleteSession:async()=>{}});
- await f.send(1,'/triggers set Артём',-1,2);await f.send(2,'Артём, привет',-1,2);await f.c.idle();assert.equal(batches.length,1);
+ f.db.sql.prepare('UPDATE chats SET triggers=? WHERE chatId=-1').run(JSON.stringify(['Артём']));await f.send(2,'Артём, привет',-1,2);await f.c.idle();assert.equal(batches.length,1);
  await f.send(3,'ещё вопрос',-1,2);await f.c.idle();assert.equal(batches.length,2);
  await f.ui.command(f.c,'Clear',{user:2,chat:-1});assert.match(f.ui.text(),/Context cleared/);
- await f.send(5,'/triggers',-1,2);assert.equal(f.replies.at(-1).entities[0].type,'code');assert.equal(f.replies.at(-1).text,'Артём');
 });
 
 test('clear all is bot-scoped and pending resets recover after restart',async t=>{
@@ -38,19 +37,9 @@ test('clear all is bot-scoped and pending resets recover after restart',async t=
  const recovered=[];const c=createController({db:f.db,agent:{deleteSession:async(id,thread)=>recovered.push([id,thread])},telegram:{call:async()=>({})}});
  await c.idle();assert.deepEqual(recovered,[[f.a.agentId,'restart-thread']]);assert.equal(f.db.agent('b',1).contextResetPending,0);c.close();await c.idle();
 });
-test('trigger replacement is validated atomically and persists across message updates',async t=>{
- const f=setup(t,{run:async()=>{}});await f.send(1,'/triggers set Бот',-1,2);
- await f.send(2,'/triggers set x',-1,2);assert.deepEqual(JSON.parse(f.db.getChat('b',-1).triggers),['Бот']);
+test('triggers persist across message updates',async t=>{
+ const f=setup(t,{run:async()=>{}});f.db.sql.prepare('UPDATE chats SET triggers=? WHERE chatId=-1').run(JSON.stringify(['Бот']));
  await f.send(3,'Бот, привет',-1,2);await f.c.idle();assert.deepEqual(JSON.parse(f.db.getChat('b',-1).triggers),['Бот']);
- await f.send(4,'/triggers set',-1,2);assert.deepEqual(JSON.parse(f.db.getChat('b',-1).triggers),[]);
-});
-
-test('long trigger lists are split into valid replies without losing entries',async t=>{
- const f=setup(t,{run:async()=>{}}),values=Array.from({length:200},(_,i)=>String(i).padStart(3,'0')+'а'.repeat(47));
- f.db.sql.prepare('UPDATE chats SET triggers=? WHERE botId=? AND chatId=?').run(JSON.stringify(values),'b',-1);
- await f.send(1,'/triggers',-1,2);assert.ok(f.replies.length>1);
- assert.deepEqual(f.replies.flatMap(r=>r.text.split('\n')),values);
- for(const r of f.replies){assert.ok(r.text.length<=4000);assert.equal(r.reply_parameters.message_id,1);for(const e of r.entities)assert.equal(r.text.slice(e.offset,e.offset+e.length).length,50);}
 });
 
 test('failed clear retains queued events and can be retried without losing them',async t=>{

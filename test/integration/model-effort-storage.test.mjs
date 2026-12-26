@@ -42,5 +42,5 @@ test('schema 21 migration preserves saved model and thread and is idempotent',t=
   let db=openDatabase(file);
   assert.deepEqual([db.getBot('b').defaultModel,db.getBot('b').defaultEffort],['m1',null]);
   assert.deepEqual([db.agent('b',1).model,db.agent('b',1).effort,db.agent('b',1).threadId],['m2',null,'thread']);
-  db.close();db=openDatabase(file);assert.equal(db.sql.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v,23);db.close();
+  db.close();db=openDatabase(file);assert.equal(db.sql.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v,24);db.close();
 });

@@ -47,14 +47,15 @@ export function renderBrowse({info,entries=[],page=0,gallery,preview,image,attac
   }
   blocks.push({type:'divider'});
   if(confirmation){
-    const label=confirmation.kind==='delete'?'Delete recursively':confirmation.kind==='copy'?'Copy / merge and replace':'Replace file';
-    blocks.push(p(`${label}: ${confirmation.destination??confirmation.source}?`),{type:'buttons',align:'center',buttons:[button('Confirm',{action:'confirm'},'danger'),button('Cancel',{action:'cancel'})]});
+    const label=confirmation.kind==='delete'?'Delete recursively':confirmation.kind==='copy'?'Copy / merge and replace':confirmation.kind==='rules'?'Replace the bot rules with':'Replace file';
+    blocks.push(p(`${label}: ${confirmation.destination??confirmation.source}?${confirmation.note?' '+confirmation.note:''}`),{type:'buttons',align:'center',buttons:[button('Confirm',{action:'confirm'},'danger'),button('Cancel',{action:'cancel'})]});
   }else{
     blocks.push({type:'buttons',align:'center',buttons:[
       button('Upload',{action:'upload'}),button('Download',{action:'download'}),
       info.path==='.'?disabled('Delete'):button('Delete',{action:'delete'},'danger'),
       info.path==='.'?disabled('Copy'):button('Copy',{action:'copy'}),
       !clipboard||!info.directory&&clipboardDirectory?disabled('Paste'):button('Paste',{action:'paste'}),
+      ...(!info.directory&&/\.md$/i.test(info.path)&&parts[0]!=='.temp'?[button('Use as rules',{action:'rules'})]:[]),
     ]});
   }
   if(attachment)blocks.push({type:'document',document:{type:'document',media:media(attachment,'document',blocks.length)},caption:{text:attachment.filename}});

@@ -92,20 +92,27 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
       });s.opening=opening;return track(opening);
     },
     // Runs one effect with disabled controls. `fn` may return the final status line.
-    operation(s,status,fn){
+    // An effect that waits for agents runs ungated: the gate may be waiting for them.
+    operation(s,status,fn,{gated=true}={}){
       if(s.busy)throw new Error(`${name} is busy.`);s.busy=true;s.status=status;
       return track((async()=>{
-        try{await publish(s);assert(s);const text=await gate(s.botId,()=>fn(()=>assert(s)));s.status=text??(s.confirmation?'Confirmation required.':'Done.');}
+        try{await publish(s);assert(s);const text=await (gated?gate:(_bot,run)=>run())(s.botId,()=>fn(()=>assert(s)));s.status=text??(s.confirmation?'Confirmation required.':'Done.');}
         catch(error){s.confirmation=null;s.status='Failed: '+errorText(s,error);onError(error);}
         finally{s.busy=false;if(s.active&&!closed&&!s.unknown)try{await publish(s);}catch(error){onError(error);}}
       })());
     },
-    // A separate message beside the panel, delivered to the same audience.
-    async say(s,view,cb,text){
+    // A separate message beside the panel, delivered to the same audience. A hidden one
+    // must answer a recent event: the button press or, with `reply`, the user's message.
+    async send(s,view,cb,method,body,{reply,...options}={}){
       const a=view.address,topic=topicIdOf(view.source);
-      const result=await telegram.call(s.botId,'sendMessage',{chat_id:a.chatId,text,...(topic>1?{message_thread_id:topic}:{}),...(a.ephemeral?{ephemeral_message_parameters:{receiver_user_id:s.userId,callback_query_id:cb.id}}:{reply_parameters:{message_id:a.id}})});
+      const result=await telegram.call(s.botId,method,{chat_id:a.chatId,...body,...(topic>1?{message_thread_id:topic}:{}),
+        ...(a.ephemeral?{ephemeral_message_parameters:{receiver_user_id:s.userId,...(reply?{}:{callback_query_id:cb.id})},...(reply?{reply_parameters:{ephemeral_message_id:reply.ephemeral_message_id}}:{})}
+          :{reply_parameters:{message_id:reply?.message_id??a.id}})},options);
       return confirmed(s,result,a.chatId,a.ephemeral)?result:null;
     },
+    say(s,view,cb,text){return this.send(s,view,cb,'sendMessage',{text});},
+    dispose(s){if(s.active)dispose(s);},
+    isClosed:()=>closed,
     async callback(botId,cb){
       if(typeof cb.data!=='string'||!cb.data.startsWith(prefix+':'))return false;
       const ack=text=>telegram.call(botId,'answerCallbackQuery',{callback_query_id:cb.id,...(text?{text,show_alert:true}:{})}).catch(noop);

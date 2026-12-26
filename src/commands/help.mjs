@@ -13,23 +13,21 @@ function availableCommands({ master = false, role, group = false }) {
   result.say='/say MESSAGE';
   result.agent = '/agent';
   result.task = '/task\n/task TASK_ID';
-  result.chat = "/chat info" + (group ? "\n/chat leave" : "");
-  result.triggers = "/triggers\n/triggers set [TRIGGER …]";
+  result.chat = '/chat';
+  result.triggers = '/triggers';
   if (admin) {
     result.widget='/widget list [RANGE]\n/widget list [RANGE] agent AGENT_ID\n/widget list [RANGE] in CHAT_ID\n/widget list [RANGE] all\n/widget show WIDGET_ID\n/widget delete WIDGET_ID\n/widget delete *\n/widget delete * agent AGENT_ID\n/widget delete * in CHAT_ID';
     result.ws = "/ws list [AGENT_ID|in CHAT_ID]\n/ws close CONNECTION_ID\n/ws delete CONNECTION_ID";
     result.agent += '\n/agent AGENT_ID';
-    result.chat +=
-      "\n/chat list [RANGE]\n/chat info CHAT_ID\n/chat leave CHAT_ID";
+    result.chat += '\n/chat CHAT_ID';
     result.mcp="/mcp list\n/mcp show NAME\n/mcp set NAME PRE_CONFIG\n/mcp auth NAME\n/mcp logout NAME\n/mcp test NAME\n/mcp delete NAME";
     result.vault = "/vault list\n/vault set NAME TOKEN\n/vault delete NAME";
-    result.user =
-      "/user list [RANGE]\n/user set USER_ID [role]\n/user delete USER_ID";
-    result.owner = "/owner" + (role === "owner" ? "\n/owner set USER_ID" : "");
+    result.user = '/user\n/user USER_ID';
+    result.owner = '/owner';
     result.git =
       "/git setup [BRANCH [REMOTE_URL [TOKEN]]]\n/git changes\n/git sync MESSAGE";
     result.temp = "/temp status\n/temp cleanup";
-    result.rules='/rules\n/rules set\n/rules set PRE_BLOCK\n/rules set PATH';
+    result.rules='/rules';
     result.file='/browse [DIR]\n/ls [PATH]\n/cat PATH\n/download PATH\n/upload PATH\n/edit PATH PRE_BLOCK\n/mv FROM TO\n/rm PATH';
   }
   const sections = sectionsFor({ role, group });
@@ -75,13 +73,9 @@ const details = {
   '/agent AGENT_ID': 'Open the same panel for the selected agent of this bot. Requires admin or owner for another chat.',
   '/task': 'Open an interactive list of this chat’s scheduled tasks. Open a task to read its instruction, retry a missed action or delete it. Deleting and mass actions ask for confirmation. Retrying may repeat effects completed before a failure.',
   '/task TASK_ID': 'Open one task. A task of another chat requires admin or owner.',
-  '/chat info': 'Show current chat identity, type/title, connection and available Telegram permissions, plus agent ID and state when present. /chat is an alias. This does not create or enable an agent.',
-  '/chat list [RANGE]': 'List connected chats ordered by numeric chat ID. Use these IDs with explicit-target commands. Other private chat IDs are hidden, with agent identity used instead. RANGE defaults to 1-10. Requires admin or owner.',
-  '/chat info CHAT_ID': 'Inspect another connected chat and its agent ID/state when present. Requires admin or owner. Private-chat identifiers follow privacy restrictions; this command does not read the chat’s history.',
-  '/chat leave': 'Make the bot leave this non-private chat. Deletes its history, context, notes, queue, tasks and related state; shared wiki/Git files remain. Requires manager or higher. No confirmation is requested. In private chats turn the agent off in /agent.',
-  '/chat leave CHAT_ID': 'Leave a selected connected non-private chat and delete its chat-specific data. Requires admin or owner. Shared bot files and Git remain. Adding the bot again creates a fresh chat record.',
-  '/triggers': 'Show current group trigger phrases, one code-formatted phrase per line. Does not enable a disabled agent. Mentions and replies remain separate built-in triggers.',
-  '/triggers set [TRIGGER …]': 'Replace the complete phrase list; no phrases clears it. Up to 200 phrases, each 2-50 characters with no newline. Put a spaced phrase in code or spoiler. Matching ignores case and requires no letter immediately on either side.',
+  '/chat': 'Open an interactive card of this chat: type, username, agent state, the rights of the bot and the number of triggers, with buttons to its agent, tasks and triggers. In a group, Leave makes the bot leave after a confirmation and deletes the chat’s history, context, notes, queue and tasks; shared files remain. Admins reach every connected chat and channel through All chats.',
+  '/chat CHAT_ID': 'Open the same card for another connected chat. Requires admin or owner. IDs of other people’s private chats are never shown.',
+  '/triggers': 'Open the trigger phrases of this group. Add asks for a reply with new phrases, one per line; delete phrases one by one or all at once. Up to 200 phrases, each 2-50 characters. Matching ignores case and requires no letter immediately on either side. Mentions and replies always work and do not depend on this list.',
   '/ws list [AGENT_ID|in CHAT_ID]': 'List the current or selected agent’s connections with ID, description/origin, opened time, sent/received bytes and unread queue count/bytes. URLs containing secrets are not shown. Closed records remain listed and count toward the ten-connection limit.',
   '/ws close CONNECTION_ID': 'Close the connection and notify its agent. The unread queue and binary files remain available. One hour after closure, the record, queue and connection’s binary directory are deleted. Move needed files elsewhere before expiry.',
   '/ws delete CONNECTION_ID': 'Close the connection, discard its unread queue and immediately delete its binary directory and record, freeing a connection slot. The agent is notified. Move needed binary files elsewhere before deletion.',
@@ -95,15 +89,10 @@ const details = {
   '/vault list': 'List secret names only; /vault is an alias. Existing values cannot be read through a Telegram command.',
   '/vault set NAME TOKEN': 'Create or replace a secret used by this bot’s agents. Put tokens containing spaces in code or spoiler. Deletion of the command message is attempted even on failure; client copies cannot be erased. Never paste a token into ordinary agent conversation.',
   '/vault delete NAME': 'Delete the named secret. Future vault_get calls can no longer retrieve it. Does not revoke the token at its external provider.',
-  '/user list [RANGE]': 'List authorized users as ID, username/name and role. Ordered owner, admin, manager, user, then numeric user ID. RANGE defaults to 1-10; use 5 or 11-20 for another slice.',
-  '/user set USER_ID [role]': 'Authorize a numeric user ID or replace its role; omitted role means user. Allowed roles: user, manager, admin. Admin can manage only user/manager and cannot change itself or another admin. Only owner can assign admin. The owner cannot change its own role here.',
-  '/user delete USER_ID': 'Remove authorization and stop/remove that user’s private dialogue and related data. Admin can remove only user/manager; owner can also remove admins. The owner cannot be removed here. Ownership transfer uses /owner set.',
-  '/owner': 'Show this bot’s application owner ID and known name/username. Ownership grants every application permission; it does not imply ownership in BotFather.',
-  '/owner set USER_ID': 'Transfer ownership to an already authorized user. Only the current owner can do this. The previous owner becomes admin; transfer to self changes nothing. No confirmation is requested. BotFather ownership is unchanged.',
-  '/rules': 'Send the current bot-wide AGENTS.md as a document. These are behavior instructions for all agents, separate from chat notes and shared wiki files.',
-  '/rules set': 'Replace rules from a document in private or a group. Reply with this command to your own unedited document, or attach it to the bot invitation. An invitation lasts one hour, is lost on restart and closes after success; transfer failures allow retry. Legacy ordinary replies to your own command still work. Foreign/edited targets are rejected.',
-  '/rules set PRE_BLOCK': 'Replace rules with exactly one nonempty Telegram pre block, preserving spaces and newlines. A quoted attachment is ignored, including its ownership/edit status. A later document reply to this form is not a rules upload.',
-  '/rules set PATH': 'Replace rules with the current UTF-8 contents of a Markdown file in this bot’s shared wiki. PATH is relative to the bot directory; format a path with spaces as inline code. Later file changes do not update the rules automatically.',
+  '/user': 'Open the list of authorized people with their roles. Open a person to change the role or delete the access after a confirmation. Add gives access to a new person: choose them with the Telegram picker or reply with a numeric user ID. Admins manage only users and managers; the owner also manages admins.',
+  '/user USER_ID': 'Open the card of one person, authorized or not. Deleting removes the access and the private dialogue with its context, notes and tasks. The owner is changed only through /owner.',
+  '/owner': 'Show the application owner of this bot. The owner also sees Transfer ownership: choose an already authorized person and confirm. The previous owner becomes admin, and only the new owner can give the ownership back. BotFather ownership is unchanged.',
+  '/rules': 'Open the bot-wide AGENTS.md: size, date and the beginning of the text. Download sends the file. Replace asks for a reply with a UTF-8 document or text up to one message, shows the result and applies it after a confirmation. To use a wiki file, open it in /browse and press Use as rules; later file changes do not update the rules.',
   '/git setup [BRANCH [REMOTE_URL [TOKEN]]]': 'With no arguments, show branch, HTTPS remote and token presence, never token value. With BRANCH, clone the selected remote branch and replace local wiki/Git, discarding changes, ignored files and unpushed commits; .temp remains. Omitted remote/token reuse stored values; first setup needs a remote. Clone failure preserves current files. Token-bearing commands are deleted where possible.',
   '/git setup': 'Show the current branch, HTTPS remote and whether a token is configured, never the token value. Does not synchronize, replace files or change Git settings.',
   '/git setup BRANCH [REMOTE_URL [TOKEN]]': 'Clone the selected remote branch and replace local wiki/Git, discarding changes, ignored files and unpushed commits; .temp remains. Omitted remote/token reuse stored values; first setup needs a remote. Clone failure preserves current files. Token-bearing commands are deleted where possible.',
@@ -164,7 +153,7 @@ export function helpMessages(sections, section) {
     for(const c of entry.commands)add(c.syntax+'\n'+c.description,c.syntax.length);
     if(section==='widget')add('React widget authoring guide: '+WIDGETS_DOC_URL);
   }else{
-    add('Spaces and newlines separate arguments. Telegram code or spoiler formatting keeps a phrase with spaces as one argument. A pre block keeps multiline text together, only where supported: /edit, /git sync, /rules set and /mcp set. Literal Markdown fences are not pre formatting. Other styling is rejected.\nUppercase names are placeholders; brackets mark optional arguments, not literal characters. RANGE is a position (5) or inclusive range (11-20); default: 1-10.');
+    add('Spaces and newlines separate arguments. Telegram code or spoiler formatting keeps a phrase with spaces as one argument. A pre block keeps multiline text together, only where supported: /edit, /git sync and /mcp set. Literal Markdown fences are not pre formatting. Other styling is rejected.\nUppercase names are placeholders; brackets mark optional arguments, not literal characters. RANGE is a position (5) or inclusive range (11-20); default: 1-10.');
     for(const [name,entry] of Object.entries(sections)){
       const command='/help '+name;add(command+'\n'+entry.description,command.length);
     }

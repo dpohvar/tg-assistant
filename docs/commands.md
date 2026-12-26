@@ -8,7 +8,7 @@ In the tables, **local** means `user` or higher in a private chat and `manager` 
 
 ## Syntax, formatting and help
 
-Optional arguments appear in brackets; uppercase names are placeholders. Commands may use the Telegram suffix `/command@BotName`; any currently active username of this bot is accepted, including additional usernames. The controller checks Telegram's current bot profile for addressed commands; a suffix naming another bot or a removed username is ignored. Ordinary whitespace, including newlines, separates arguments. Telegram inline `code` and `spoiler` entities preserve their contents as one argument; a `pre` entity preserves a multiline argument. Entity boundaries also separate arguments. Quotes alone do not group words. Other styling, overlapping entities, and formatting over the command name are rejected. Pre blocks are accepted only for `/edit`, `/git sync`, the instructions argument of `/rules set`, and the TOML argument of `/mcp set`. Send actual Telegram formatted entities: literal Markdown fence characters alone do not create a pre block.
+Optional arguments appear in brackets; uppercase names are placeholders. Commands may use the Telegram suffix `/command@BotName`; any currently active username of this bot is accepted, including additional usernames. The controller checks Telegram's current bot profile for addressed commands; a suffix naming another bot or a removed username is ignored. Ordinary whitespace, including newlines, separates arguments. Telegram inline `code` and `spoiler` entities preserve their contents as one argument; a `pre` entity preserves a multiline argument. Entity boundaries also separate arguments. Quotes alone do not group words. Other styling, overlapping entities, and formatting over the command name are rejected. Pre blocks are accepted only for `/edit`, `/git sync` and the TOML argument of `/mcp set`. Send actual Telegram formatted entities: literal Markdown fence characters alone do not create a pre block.
 
 `RANGE` is a positive one-based position `N` or inclusive `FROM-TO`, for example `11-20`. The default is positions 1–10. Filters apply before pagination. Lists show `FROM-TO / TOTAL` or an empty-result message. Long formatted output may be truncated; it is not automatically attached as a file. Controller replies, prompts, statuses and errors are in English; user-supplied names and content retain their original language. Responses and errors reply to the command. Syntax errors offer the relevant help section where recognized. Commands are handled by the controller without a model turn; command text is not ordinary agent history.
 
@@ -46,7 +46,7 @@ Commands published for groups carry Telegram's `is_ephemeral` flag. An ephemeral
 
 Fast commands send their result directly. After five seconds without a response, a delayed command displays `Processing…` and edits that message on completion. Commands issuing an attachment invitation never schedule processing; invitations are fresh messages and are never edited. Non-administrator bots have a 15-second native window for a new reply, so delayed completion uses an existing private acknowledgement. Already-expired private commands are acknowledged without executing their operation. A failed private response is logged and acknowledged without replaying the command or falling back to a public group reply. Shutdown and bot removal cancel pending response sessions. Ordinary incoming commands keep their ordinary response route.
 
-In addition to controller commands and upload invitations, `/say` delivers hidden correspondence to the enabled group agent, including for participants without an application role. It uses free-form text/formatting instead of the administrative argument grammar and exposes a prepared private response for agent editing/deletion. It grants no extra priority or permissions and does not open public listening. Other unmatched ephemeral messages, edits and callbacks remain excluded from ordinary history and agent delivery. Controller-owned `/browse`, `/agent` and `/task` callbacks and upload invitations are supported separately. React widgets can mount recipient-only views from an ordinary group callback; the agent `send` tool does not offer arbitrary private interactive messages. See [hidden correspondence](ephemeral.md), [widgets](widgets.md) and [verification](dev/ephemeral-command-verification.md).
+In addition to controller commands and upload invitations, `/say` delivers hidden correspondence to the enabled group agent, including for participants without an application role. It uses free-form text/formatting instead of the administrative argument grammar and exposes a prepared private response for agent editing/deletion. It grants no extra priority or permissions and does not open public listening. Other unmatched ephemeral messages, edits and callbacks remain excluded from ordinary history and agent delivery. Controller-owned callbacks of `/browse` and the [panels](#panel-lifetime-and-former-subcommands), their answers and upload invitations are supported separately. React widgets can mount recipient-only views from an ordinary group callback; the agent `send` tool does not offer arbitrary private interactive messages. See [hidden correspondence](ephemeral.md), [widgets](widgets.md) and [verification](dev/ephemeral-command-verification.md).
 
 ## Agent panel
 
@@ -92,9 +92,19 @@ A press applies the setting to the next turn without interrupting work or cleari
 
 ### Panel lifetime and former subcommands
 
-Each user has one agent/task panel per bot. A new `/agent` or `/task` replaces the previous one. A panel expires after an hour without presses or on restart; then send the command again. Roles are checked on every press, including confirmations.
+`/agent`, `/task`, `/chat`, `/triggers`, `/user`, `/owner` and `/rules` share one panel per user and bot. A new command of this group replaces the previous panel. A panel expires after an hour without presses or on restart; then send the command again. Roles are checked on every press, including confirmations.
 
-Former subcommands such as `/agent stop` or `/task retry TASK_ID` no longer have any effect. They open the panel and name the replacement button. If the old command contains a valid agent or task ID, that agent or task is opened.
+Former subcommands such as `/agent stop` or `/task retry TASK_ID` no longer have any effect. They open the panel and name the replacement button. If the old command contains a valid agent, task, chat or user ID, that object is opened. This also applies to `/rules set` with a document or a pre block: the rules stay unchanged.
+
+### Answers to a panel
+
+Some buttons ask for text, a document or a person. The bot sends a separate request, and the answer is a reply to that message. Telegram opens the reply field itself, except for ordinary group messages, where it would open for everyone.
+
+- The answer must come from the same user, chat and topic. Forwarded, edited and sent-on-behalf-of-a-chat messages are not accepted. Telegram may omit the quote of a hidden reply; such a message is accepted while this user has an open hidden request in this chat.
+- A known bot command sent as a reply stays a command.
+- After a rejected answer a new request names the reason.
+- One request is open per user and bot. Another screen, a new command, an hour of waiting or a restart cancels it.
+- Answers do not enter the history and are not delivered to the agent.
 
 ## Task panel
 
@@ -111,39 +121,46 @@ Retry requires an enabled agent and does not enable it. It is available only whe
 
 | Command | Access | Result |
 |---|---|---|
-| `/chat`, `/chat info` | Local | Current chat details |
-| `/chat info CHAT_ID` | Admin | Selected connected chat details |
-| `/chat list [RANGE]` | Admin | Connected chats ordered by chat ID |
-| `/chat leave` | Local | Leave the current non-private chat |
-| `/chat leave CHAT_ID` | Admin | Leave a selected non-private chat |
-| `/triggers` | Manager or higher, group only | Current trigger phrases, each as code |
-| `/triggers set [TRIGGER …]` | Manager or higher, group only | Replace the phrases; no phrases clears them |
+| `/chat` | Local | Open the card of the current chat |
+| `/chat CHAT_ID` | Admin, unless it is the current chat | Open the card of another connected chat |
+| `/triggers` | Manager or higher, group only | Open the trigger phrases of the current group |
 
-Chat lists/details hide other private chat IDs, using agent identity where available. Details include connection, type/title, agent state and available Telegram permissions. Leave removes that dialogue's history, context, notes, queue, tasks and related state, while preserving shared files/wiki/Git. It is not valid for a private chat; turn the agent off in `/agent` there. Connecting a bot to a new chat is a Telegram action.
+The card shows the chat type, username, agent state, the bot's Telegram rights and the number of trigger phrases. The rights are loaded after the card opens; `Unavailable` means that Telegram did not answer. **Agent**, **Tasks** and **Triggers** open the matching screens of the same chat. **💬 All chats** (Admin) lists all connected chats, including channels without an agent. Numeric IDs of other private chats are not shown.
 
-At most 200 trigger phrases are accepted, each 2–50 characters with no newline. Use code/spoiler formatting for a phrase containing spaces, for example `/triggers set` followed by the inline-code phrase `Hello Assistant`. Matching ignores case and requires non-letter boundaries. Triggers remain while disabled and editing them does not enable the agent. See [Agents](agents.md) and [Channels and discussions](channels-and-discussions.md).
+**Leave** is available for groups and channels. After a confirmation the bot leaves and the chat's history, context, notes, queue and tasks are deleted; shared files, wiki and Git remain. Leaving the chat that contains the panel closes the panel. In a private chat turn the agent off in `/agent` instead. Connecting a bot to a new chat is a Telegram action.
+
+**➕ Add** on the trigger screen asks for a [reply](#answers-to-a-panel) with phrases, one per line. They are added to the existing ones; repetitions are skipped. A bot has at most 200 phrases per group, each 2–50 characters. If one line is invalid, nothing is saved. ✖ deletes one phrase at once; **Delete all** asks for confirmation. Matching ignores case and requires non-letter boundaries. Triggers remain while the agent is disabled, and editing them does not enable it. See [Agents](agents.md) and [Channels and discussions](channels-and-discussions.md).
 
 ## Users, ownership and rules
 
-These commands require Admin. Reading and replacing `/rules` (document, inline pre or wiki file form) are available in private chats, groups and supergroups. User and ownership management require a private chat. Ownership transfer requires Owner.
+| Command | Access | Result |
+|---|---|---|
+| `/user` | Admin, private chat | Open the list of authorized people |
+| `/user USER_ID` | Admin, private chat | Open the card of one person, authorized or not |
+| `/owner` | Admin, private chat | Open the application owner of the bot |
+| `/rules` | Admin | Open the bot-wide `AGENTS.md` |
 
-| Command | Result |
-|---|---|
-| `/user list [RANGE]` | Authorized users: ID as code, username/name, role in italic |
-| `/user set USER_ID [ROLE]` | Assign `user` (default), `manager`, or `admin` |
-| `/user delete USER_ID` | Remove authorization and stop/remove the user's dialogue |
-| `/owner` | Owner ID and available username/name |
-| `/owner set USER_ID` | Transfer ownership to an already authorized user |
-| `/rules` | Download current bot-wide `AGENTS.md` |
-| `/rules set` | Replace rules using the document reply protocol below |
-| `/rules set PRE_BLOCK` | Replace rules with the exact contents of one nonempty Telegram pre block |
-| `/rules set PATH` | Replace rules with a Markdown file from the bot's shared wiki |
+### Users
 
-Users sort by owner/admin/manager/user, then ascending user ID. Admin can manage only user/manager, cannot change another admin, assign admin, or change itself. Owner can manage admins but cannot alter/remove the owner through `/user`. Ownership transfer is atomic; the previous owner becomes admin. Transfer to self is unchanged. No confirmation is required. This changes application ownership, not BotFather ownership. Master assignment differs; see [Master bot](master-bot.md).
+People are sorted by role (owner, admin, manager, user), then by user ID. A person who has not written to the bot is shown by the name that Telegram gave when they were picked, otherwise by ID.
 
-Rules are shared by all bot agents. Updating them waits for current work and clears contexts to replace instructions; history, notes, wiki and tasks remain. `/rules set` has no `force` argument. The inline form accepts exactly one pre block and preserves whitespace; whitespace-only content is rejected. It ignores the quoted message entirely, including an attached document and its ownership/edit status. Sending a document in reply to the inline form is not a rules upload: only the argument-free `/rules set` invitation accepts one.
+- **➕ Add** offers Telegram's own person picker. Alternatively reply to the request with a numeric user ID. Choosing a person gives no access: the card opens as `not authorized`, and access starts when a role is pressed. The picker temporarily replaces the chat's reply keyboard and is removed afterwards.
+- A role changes with one press. Admin manages only `user` and `manager`, cannot appoint admins and cannot change itself. Owner also manages admins. The owner cannot be changed here. Unavailable roles are visible but disabled.
+- **Delete** asks for confirmation, removes the authorization, and deletes the person's private dialogue with its context, notes and tasks.
 
-The path form, for example `/rules set policies/agents.md`, copies the current UTF-8 contents of a `.md` file into the bot rules; subsequent file edits do not change the rules until the command is run again. Paths are relative to the bot's shared directory; traversal, symlinks, protected paths and `.temp` are rejected. For a path with spaces, format the path as one inline-code argument. A Telegram pre block is always interpreted as rules text, even if it looks like a path. See [Security](security.md).
+### Ownership
+
+Only the owner sees **Transfer ownership**. Choose one of the authorized people and confirm. The change is atomic; the previous owner becomes admin, and only the new owner can return the ownership. This is application ownership, not BotFather ownership. Master assignment differs; see [Master bot](master-bot.md).
+
+### Rules
+
+The screen shows the size, the modification time and up to the first 20 lines or 1,500 characters. **Download** sends the complete file.
+
+**Replace** asks for a [reply](#answers-to-a-panel) with a UTF-8 document or with text that fits into one message. Telegram removes Markdown markers from ordinary text, so put Markdown into a code block or send a document. The panel then shows the beginning of the new rules and asks for confirmation. Empty text, invalid UTF-8 and documents over 256 KiB are rejected before that. Spacing and a byte order mark are kept.
+
+To use a wiki file, open a `.md` file in [`/browse`](#interactive-file-browser) and press **Use as rules**. The file is copied; its later edits do not change the rules.
+
+Rules are shared by all agents of the bot. An update waits for the current work of each agent and clears its context to replace the instructions; history, notes, wiki and tasks remain. See [Security](security.md).
 
 ## Files and Git
 
@@ -166,7 +183,7 @@ All commands below require Admin. File commands `/ls`, `/cat`, `/download`, `/up
 | `/temp`, `/temp status` | Temporary file counts/bytes, including expired totals |
 | `/temp cleanup` | Delete `.temp` files older than 24 hours by mtime |
 
-For `/upload` and `/rules set`, send the command replying to your own unedited document in the same chat, not sent on behalf of a chat. Alternatively send the command without an attachment, then attach a document as a reply to the bot's invitation. The invitation binds the bot, chat/topic, user and original parsed command. It lives in memory for one hour, disappears on controller restart, closes after the first successful upload and permits retry after failure. Concurrent attempts cannot both write. Current authorization is checked again when the attachment arrives. Invitation text grants no authority; arbitrary agent or bot output does not create a pending upload. Expired or unmatched ephemeral replies are ignored as commands. Telegram may omit the quoted ephemeral message; without its address, start again with a new command.
+For `/upload`, send the command replying to your own unedited document in the same chat, not sent on behalf of a chat. Alternatively send the command without an attachment, then attach a document as a reply to the bot's invitation. The invitation binds the bot, chat/topic, user and original parsed command. It lives in memory for one hour, disappears on controller restart, closes after the first successful upload and permits retry after failure. Concurrent attempts cannot both write. Current authorization is checked again when the attachment arrives. Invitation text grants no authority; arbitrary agent or bot output does not create a pending upload. Expired or unmatched ephemeral replies are ignored as commands. Telegram may omit the quoted ephemeral message; without its address, start again with a new command.
 
 The legacy ordinary-message form of replying with a document to your own unedited command remains supported. Ephemeral commands cannot be replied to as your own sent message in the tested Desktop client; use the bot invitation. For a spaced path, format the path as one inline-code argument, for example `wiki/Project notes.md`.
 
@@ -185,6 +202,7 @@ Directories show a `📁 ..` parent entry first on every page, with the folder i
 | `Delete` | Confirm recursive deletion | Confirm file deletion |
 | `Copy` | Store this directory's path | Store this file's path |
 | `Paste` | Copy the clipboard source inside this directory with its original name | Replace this file with the clipboard file |
+| `Use as rules` | – | For `.md` files outside `.temp`: copy the file into the [bot rules](#rules) after confirmation; rejected if the file changed meanwhile |
 
 Clipboard stores a path, not a snapshot: Paste reads its current contents. A directory cannot replace a file. Overwrites require confirmation; directory copies merge recursively, replace conflicting files and preserve other destination entries. Type conflicts, self/descendant copies and changed confirmation targets are rejected. Root deletion/copying is disabled. Deletion refuses directories with protected/unsupported descendants and never recursively removes hidden contents as a side effect.
 

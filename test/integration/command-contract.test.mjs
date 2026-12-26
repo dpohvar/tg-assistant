@@ -18,8 +18,5 @@ test('task bulk operates in one chat, retries coalesce, and disabled retries do 
  await f.ui.command(f.c,'Turn off',{user:2,chat:-1});await f.c.idle();f.c.scheduler.fire(x.taskId,Date.now());await f.send('/task',2,-1);assert.equal(f.db.getChat('b',-1).agentEnabled,0);assert.equal(f.ui.find('Retry all').callback_data,undefined);assert.match(f.ui.text(),/agent is off/);
  await f.ui.command(f.c,'Delete all',{user:2,chat:-1,command:'/task'});assert.equal(f.c.scheduler.task(x.taskId),undefined);assert.equal(f.c.scheduler.task(y.taskId),undefined);assert.ok(f.c.scheduler.task(z.taskId));
 });
-test('ownership transfer demotes previous owner and requires an authorized successor',async t=>{
- const f=fixture(t);await f.send('/owner set 99');assert.equal(f.db.getBot('b').ownerId,1);await f.send('/owner set 3');assert.equal(f.db.getBot('b').ownerId,3);assert.equal(f.db.role('b',1),'admin');await f.send('/owner set 2',1);assert.equal(f.db.getBot('b').ownerId,3);
-});
 
 test('unknown targets and extra arguments fail with section help',async t=>{const f=fixture(t);for(const text of ['/agent a123','/agent a b','/task t123','/task a b']){await f.send(text);assert.match(f.replies.at(-1).text,/\/help (agent|task)/);}});

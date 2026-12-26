@@ -8,7 +8,7 @@ import {createBotAddressMatcher} from '../telegram/bot-profile.mjs';
 import {handleWebSocketCommand} from './websocket.mjs';
 import {handleWidgetCommand} from './widget.mjs';
 import {createVault} from '../storage/vault.mjs';
-import { handleChat } from "./chat.mjs";
+import { panelSections, handlePanelSection } from "./sections.mjs";
 import { handleTask } from "./task.mjs";
 import { handleAgent } from "./agent.mjs";
 import fs from "node:fs";
@@ -29,7 +29,7 @@ export function createCommands(deps) {
   const uploads=createUploadInvitations({db:deps.db,now:deps.clock??Date.now});
   const active=new Map();
   return {close(botId){uploads.clear(botId);for(const [response,id] of active)if(botId===undefined||id===botId)response.close();},async handle(botId,m){
-    if(await deps.browse?.upload(botId,m))return true;
+    if(await deps.panels?.receive?.(botId,m)||await deps.browse?.upload(botId,m))return true;
     const lease=uploads.acquire(botId,m);
     const match=/^\/([a-z_]+)(?:@([\w]+))?(?:\s|$)/i.exec(m.text??'');
     const isBotAddress=createBotAddressMatcher({db:deps.db,telegram:deps.telegram,botId});
@@ -39,12 +39,12 @@ export function createCommands(deps) {
     const response=createCommandReply({telegram:deps.telegram,botId,message:m,now:deps.clock??Date.now});
     active.set(response,botId);
     const scoped={...deps,telegram:response.telegram,isBotAddress,detachStatus:text=>response.detachStatus(text),uploadSucceeded:()=>lease?.succeed?.(),inviteUpload:async({name,args,message})=>{
-      const text=name==='upload'?`Attach a document as a reply to THIS message to upload to ${args[0].value}.`:'Attach a document as a reply to THIS message to replace the bot rules.';
+      const text=`Attach a document as a reply to THIS message to upload to ${args[0].value}.`;
       const sent=await response.invite({text});uploads.register(botId,message,sent,{name,args});
     }};
     try{
-      const invitation=!lease&&!m.document&&!m.reply_to_message?.document&&(/^\/upload(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')||/^\/rules(?:@[\w]+)?\s+set\s*$/i.test(m.text??''));
-      await response.start({processing:!invitation&&!/^\/(?:browse|agent|task)(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')});
+      const invitation=!lease&&!m.document&&!m.reply_to_message?.document&&/^\/upload(?:@[\w]+)?(?:\s|$)/i.test(m.text??'');
+      await response.start({processing:!invitation&&!/^\/(?:browse|agent|task|chat|triggers|user|owner|rules)(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')});
       if(lease?.busy){await response.telegram.call(botId,'sendMessage',{chat_id:m.chat.id,text:'An upload for this invitation is already in progress.',reply_parameters:{message_id:m.message_id}});return true;}
       const input=lease?{...m,...lease.entry.command,reply_to_message:undefined}:m;
       return await createCommandRouter(scoped).handle(botId,input);
@@ -61,7 +61,6 @@ function createCommandRouter(deps) {
     telegram,
     config = {},
     scheduler,
-    stopAgent,
   } = deps;
   const legacy = createAdministrativeCommands(deps),
     access = createAccess(db);
@@ -74,7 +73,7 @@ function createCommandRouter(deps) {
       if (!match) return false;
       const section = match[1].toLowerCase();
       if (quoted && !["rules", "upload"].includes(section)) return false;
-      // Only the argument-free rules invitation accepts a document reply.
+      // The former upload forms open the panel, which names the replacement.
       if (quoted && section === 'rules' && !/^\/rules(?:@[\w]+)?\s+set\s*$/i.test(source.text ?? '')) return false;
       if (match[2] && !await deps.isBotAddress(match[2]))
         return false;
@@ -189,7 +188,7 @@ function createCommandRouter(deps) {
         if (
           parsed.some((a) => a.type === "pre") &&
           section !== "edit" && !(section === "mcp" && parts[0] === "set" && parsed.length===3 && parsed[2].type === "pre" && parsed[0].type !== "pre" && parsed[1].type !== "pre") &&
-          !(section === 'rules' && parsed.length === 2 && parsed[0].type !== 'pre' && parts[0] === 'set' && parsed[1].type === 'pre') &&
+          !(section === 'rules' && parts[0] === 'set') &&
           !(section === "git" && parts[0] === "sync")
         )
           throw syntaxError("Pre blocks are not accepted here.");
@@ -301,108 +300,8 @@ function createCommandRouter(deps) {
           return await handleAgent({parts,db,botId,m,target,panels:deps.panels});
         if (section === "task")
           return await handleTask({parts,db,botId,m,target,scheduler,panels:deps.panels});
-        if (section === "chat")
-          return await handleChat({
-            stopAgent,
-            telegram,
-            parts,
-            db,
-            botId,
-            send,
-            requireAdmin,
-            requireLocal,
-            target,
-            m,
-            deps,
-            page,
-          });
-        if (section === "owner") {
-          requireAdmin();
-          if (group) throw syntaxError("Use this command in private.");
-          const bot = db.getBot(botId);
-          if (!parts.length) {
-            const profile = db.getChat(botId, bot.ownerId),
-              user = profile ? JSON.parse(profile.json) : {};
-            await send({
-              text:
-                String(bot.ownerId) +
-                " " +
-                (user.username
-                  ? "@" + user.username
-                  : (profile?.name ?? "unknown name")),
-              entities: [
-                { type: "code", offset: 0, length: String(bot.ownerId).length },
-              ],
-            });
-            return true;
-          }
-          if (parts.length !== 2 || parts[0] !== "set" || role !== "owner")
-            throw syntaxError("Owner required; use /owner set USER_ID.");
-          const id = Number(parts[1]);
-          if (!Number.isSafeInteger(id) || id <= 0 || !db.role(botId, id))
-            throw syntaxError("User must be authorized.");
-          if (id !== bot.ownerId)
-            db.transaction(() => {
-              db.setRole(botId, bot.ownerId, "admin");
-              db.sql
-                .prepare("UPDATE bots SET ownerId=? WHERE botId=?")
-                .run(id, botId);
-            });
-          if (id !== bot.ownerId) deps.rolesChanged?.(botId, [bot.ownerId, id]);
-          await send(
-            `Owner: ${id}; previous owner: ${id === bot.ownerId ? "owner" : "admin"}`,
-          );
-          return true;
-        }
-        if (section === "user" && parts[0] === "list") {
-          requireAdmin();
-          if (group) throw syntaxError("Use private chat.");
-          parts.shift();
-          if (parts.length > 1) throw syntaxError("Invalid range.");
-          const bot = db.getBot(botId),
-            rows = [
-              { userId: bot.ownerId, role: "owner" },
-              ...db.sql
-                .prepare(
-                  "SELECT userId,role FROM roles WHERE botId=? AND userId!=?",
-                )
-                .all(botId, bot.ownerId),
-            ],
-            order = { owner: 0, admin: 1, manager: 2, user: 3 };
-          rows.sort(
-            (a, b) => order[a.role] - order[b.role] || a.userId - b.userId,
-          );
-          const [lo, hi] = range(parts[0]),
-            selected = rows.slice(lo, hi);
-          let text = selected.length
-              ? `${lo + 1}-${lo + selected.length} / ${rows.length}\n`
-              : "No records",
-            entities = [];
-          for (const u of selected) {
-            const chat = db.getChat(botId, u.userId),
-              profile = chat ? JSON.parse(chat.json) : {};
-            entities.push({
-              type: "code",
-              offset: text.length,
-              length: String(u.userId).length,
-            });
-            text +=
-              u.userId +
-              " " +
-              (profile.username
-                ? "@" + profile.username
-                : chat?.name || "unknown name") +
-              " ";
-            entities.push({
-              type: "italic",
-              offset: text.length,
-              length: u.role.length,
-            });
-            text += u.role + "\n";
-          }
-          await send({ text, entities });
-          return true;
-        }
+        if (panelSections.has(section))
+          return await handlePanelSection({section,parts,botId,m,group,requireAdmin,target,panels:deps.panels});
         if (section === "temp") {
           requireAdmin();
           if (
@@ -448,42 +347,11 @@ function createCommandRouter(deps) {
         }
         let name = section,
           args = parsed;
-        if (section === "rules") {
-          if (parts.length === 2 && parts[0] === 'set' && parsed[1].type === 'pre') {
-            requireAdmin();
-            if (!parts[1].trim()) throw syntaxError('The rules pre block must not be empty.');
-            await deps.updateRules(botId, {text:parts[1]}, false);
-            await send('Rules updated. Agent context will be cleared.');
-            return true;
-          }
-          if (parts.length === 2 && parts[0] === 'set') {
-            requireAdmin();
-            const text = await deps.readRulesFile(botId, parts[1]);
-            await deps.updateRules(botId, {text}, false);
-            await send('Rules updated. Agent context will be cleared.');
-            return true;
-          }
-          if (parts.length === 1 && parts[0] === "set") {
-            name = "set_rules";
-            args = parsed.slice(1);
-          } else if (parts.length)
-            throw syntaxError("Use /rules, /rules set, or /rules set PATH or PRE_BLOCK.");
-        } else if (section === "triggers") {
-          if (parts[0] === "set") {
-            name = "set_triggers";
-            args = parsed.slice(1);
-          } else if (parts.length)
-            throw syntaxError("Use /triggers or /triggers set.");
-        } else if (section === "git") {
+        if (section === "git") {
           const action = parts[0];
           if (!["setup", "changes", "sync"].includes(action))
             throw syntaxError("Unknown git action.");
           name = "git_" + action;
-          args = parsed.slice(1);
-        } else if (section === "user") {
-          if (!["set", "delete"].includes(parts[0]))
-            throw syntaxError("Unknown user action.");
-          name = parts[0] === "set" ? "set_user" : "remove_user";
           args = parsed.slice(1);
         } else if (!fileNames.includes(section))
           throw syntaxError("Unknown command.");

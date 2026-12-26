@@ -16,7 +16,7 @@ export function openDatabase(filename) {
     sql.exec('BEGIN IMMEDIATE');
     sql.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY)');
     const version = sql.prepare('SELECT COALESCE(MAX(version),0) AS version FROM schema_migrations').get().version;
-    if (version > 23) throw new Error('Database uses a newer schema than this controller supports.');
+    if (version > 24) throw new Error('Database uses a newer schema than this controller supports.');
     for (let n = 1; n <= 20; n++) if (!sql.prepare('SELECT 1 FROM schema_migrations WHERE version=?').get(n)) {
       sql.exec(fs.readFileSync(new URL(`./migrations/${String(n).padStart(3, '0')}.sql`, import.meta.url), 'utf8'));
     }
@@ -31,6 +31,8 @@ export function openDatabase(filename) {
       sql.exec(fs.readFileSync(new URL('./migrations/022.sql',import.meta.url),'utf8'));
     if (!sql.prepare('SELECT 1 FROM schema_migrations WHERE version=23').get())
       sql.exec(fs.readFileSync(new URL('./migrations/023.sql',import.meta.url),'utf8'));
+    if (!sql.prepare('SELECT 1 FROM schema_migrations WHERE version=24').get())
+      sql.exec(fs.readFileSync(new URL('./migrations/024.sql',import.meta.url),'utf8'));
     sql.exec('COMMIT');
   } catch (error) { try { sql.exec('ROLLBACK'); } finally { sql.close(); } throw error; }
   const getBot = botId => sql.prepare('SELECT * FROM bots WHERE botId=?').get(botId) ?? null;
@@ -45,7 +47,11 @@ export function openDatabase(filename) {
     },
     getBot,
     role(botId, userId) { if (getBot(botId)?.ownerId === userId) return 'owner'; return sql.prepare('SELECT role FROM roles WHERE botId=? AND userId=?').get(botId, userId)?.role ?? null; },
-    setRole(botId, userId, role) { sql.prepare('INSERT INTO roles VALUES(?,?,?) ON CONFLICT(botId,userId) DO UPDATE SET role=excluded.role').run(botId, userId, role); },
+    // Telegram names a picked person only once, so an absent profile keeps the stored one.
+    setRole(botId, userId, role, profile) {
+      sql.prepare('INSERT INTO roles(botId,userId,role) VALUES(?,?,?) ON CONFLICT(botId,userId) DO UPDATE SET role=excluded.role').run(botId, userId, role);
+      if (profile) sql.prepare('UPDATE roles SET name=?,username=? WHERE botId=? AND userId=?').run(profile.name ?? null, profile.username ?? null, botId, userId);
+    },
     saveChat(botId, chat, {observeTopics=true} = {}) {
       for(const observe of chatObservers)observe(botId,chat);
       sql.prepare('INSERT INTO chats(botId,chatId,chatType,name,json) VALUES(?,?,?,?,?) ON CONFLICT(botId,chatId) DO UPDATE SET chatType=excluded.chatType,name=excluded.name,json=excluded.json').run(botId, chat.id, chat.type, chat.title ?? [chat.first_name, chat.last_name].filter(Boolean).join(' '), JSON.stringify(chat));

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createController} from '../../src/controller.mjs';
+import {withPanels} from '../helpers/panel.mjs';
 import {createCommandMenus} from '../../src/commands/menus.mjs';
 
 const GROUP=-100,NOW=1_791_383_000_000;
@@ -12,28 +13,28 @@ function fixture(t,{menus}={}){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'command-menus-')),db=openDatabase(':memory:'),log=[],calls=[];
   db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.setRole('b',2,'admin');db.setRole('b',3,'user');
   db.saveChat('b',{id:GROUP,type:'supergroup',title:'Group'});
-  const telegram={call:async(botId,method,args)=>{
+  const ui=withPanels({call:async(botId,method,args)=>{
     if(/MyCommands$/.test(method))return new Promise(()=>{});
     calls.push({botId,method,args});return {message_id:900+calls.length,date:NOW/1000,chat:{id:args.chat_id}};
-  }};
+  }}),{telegram}=ui;
   const recorder=Object.fromEntries(['observe','rolesChanged','joined','migrated'].map(name=>[name,(...args)=>log.push([name,...args])]));
   const commandMenus=menus?.({db,telegram})??recorder;
   const controller=createController({db,telegram,agent:{run:async()=>{}},clock:()=>NOW,config:{serviceOwnerId:1,dataDir:root,botsDir:path.join(root,'bots')},commandMenus});
   t.after(async()=>{commandMenus.close?.();controller.close();await controller.idle();await commandMenus.idle?.();db.close();fs.rmSync(root,{recursive:true,force:true});});
   let id=1;
   const message=(from,text,chat={id:from,type:'private'},extra={})=>({message:{message_id:++id,date:NOW/1000,chat,from:{id:from,first_name:'U'},text,...extra}});
-  return {db,log,calls,controller,message,of:name=>log.filter(entry=>entry[0]===name).map(entry=>entry.slice(1))};
+  return {db,log,calls,ui,controller,message,of:name=>log.filter(entry=>entry[0]===name).map(entry=>entry.slice(1))};
 }
 
 test('role commands report changed users after the change is stored',async t=>{
-  const f=fixture(t),run=text=>f.controller.receive('b',f.message(1,text));
-  await run('/user set 7 manager');await run('/user delete 7');await run('/user set 1 user');await run('/user set 7 king');
+  const f=fixture(t),run=(command,name)=>f.ui.command(f.controller,name,{command});
+  await run('/user 7','manager');await run('/user 7','Delete');
   assert.deepEqual(f.of('rolesChanged'),[['b',[7]],['b',[7]]]);assert.equal(f.db.role('b',7),null);
 });
-test('child ownership transfer reports both owners; transfer to self reports nothing',async t=>{
+test('child ownership transfer reports both owners',async t=>{
   const f=fixture(t);
-  await f.controller.receive('b',f.message(1,'/owner set 1'));assert.deepEqual(f.of('rolesChanged'),[]);
-  await f.controller.receive('b',f.message(1,'/owner set 2'));
+  await f.ui.command(f.controller,'Transfer ownership',{command:'/owner'});assert.deepEqual(f.of('rolesChanged'),[]);
+  await f.ui.press(f.controller,'🛡');await f.ui.press(f.controller,'Confirm');
   assert.deepEqual(f.of('rolesChanged').map(([bot,ids])=>[bot,[...ids].sort()]),[['b',[1,2]]]);assert.equal(f.db.role('b',2),'owner');
 });
 test('master ownership assignment reports both owners; the same owner reports nothing',async t=>{
@@ -62,7 +63,7 @@ test('group migration reports the old and new chat IDs',async t=>{
 });
 test('commands are answered while a menu request hangs',{timeout:10000},async t=>{
   const f=fixture(t,{menus:({db,telegram})=>createCommandMenus({db,telegram,now:()=>NOW})});
-  await f.controller.receive('b',f.message(1,'/chat info'));
+  await f.controller.receive('b',f.message(1,'/help'));
   assert(f.calls.some(c=>c.method==='sendMessage'&&c.args.chat_id===1));
 });
 test('a controller without the service makes no menu calls',async t=>{

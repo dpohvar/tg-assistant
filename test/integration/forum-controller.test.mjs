@@ -93,7 +93,7 @@ test('pre-forum and edited historical buttons retain correct forum listening buc
 });
 test('formatted, syntax-error, rules and downloaded command replies target their invoking topic',async t=>{
  const f=fixture(t);f.db.ensureAgent('b',-1);
- await f.send(1,4,false,{text:'/triggers set Bot'});await f.send(1,4,false,{text:'/triggers'});assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.ok(f.calls.at(-1).args.entities);
+ await f.send(1,4,false,{text:'/triggers'});const panel=f.calls.findLast(c=>c.method==='sendRichMessage').args;assert.equal(panel.message_thread_id,4);assert.equal(panel.reply_parameters.message_id,1);
  await f.send(2,4,false,{text:'/agent nonsense'});assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.equal(f.calls.at(-1).args.reply_parameters.message_id,2);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'tg-forum-file-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'b'));fs.writeFileSync(path.join(root,'b','test.txt'),'content');
  const call=async(_b,method,args)=>{f.calls.push({method,args});return {};};

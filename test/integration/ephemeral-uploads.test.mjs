@@ -45,13 +45,8 @@ test('group upload invitation stores parsed arguments, retries failure and close
   r.fail(false);assert.equal(await r.router.handle('b',attachment(q)),true);assert.equal(r.writes(),1);
   await r.router.handle('b',attachment(q));assert.equal(r.writes(),1);
 });
-test('group rules upload uses a registered invitation and keeps admin permission checks',async t=>{
-  const r=routerSetup(t);await r.router.handle('b',{...command,text:'/rules set'});const q=r.quoted();
-  await r.router.handle('b',attachment(q));assert.equal(r.writes(),1);
-  const low={...command,from:{id:2},text:'/rules set'};r.db.setRole('b',2,'manager');await r.router.handle('b',low);assert.equal(r.writes(),1);
-});
 test('an arbitrary bot command-looking pre block never authorizes a file upload',async t=>{
-  const r=routerSetup(t);await r.router.handle('b',attachment({...invitation,text:'/rules set',entities:[{type:'pre',offset:0,length:10}]}));assert.equal(r.writes(),0);
+  const r=routerSetup(t);await r.router.handle('b',attachment({...invitation,text:'/upload x.txt',entities:[{type:'pre',offset:0,length:13}]}));assert.equal(r.writes(),0);
 });
 test('current permissions are rechecked and a rejected upload can be retried after access is restored',async t=>{
   const r=routerSetup(t),text='/upload wiki/Project notes.md';await r.router.handle('b',{...command,text,entities:[{type:'code',offset:8,length:text.length-8}]});const q=r.quoted();

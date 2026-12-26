@@ -31,17 +31,17 @@ for(const type of ['group','supergroup'])test(`admin file commands perform real 
   assert.ok(f.calls.every(c=>c.args.ephemeral_message_parameters?.receiver_user_id===2));
 });
 
-test('group download and rules return native private documents in the invoking topic',async t=>{
-  const f=fixture(t);await f.send('/download wiki/source.txt');await f.send('/rules');
-  assert.deepEqual(f.calls.map(c=>c.method),['sendDocument','sendDocument']);
-  assert.deepEqual(f.calls.map(c=>c.options.uploads[0].bytes.toString()),['hello <world>','Shared rules']);
-  assert.deepEqual(f.calls.map(c=>c.options.uploads[0].filename),['source.txt','AGENTS.md']);
+test('group download returns a native private document in the invoking topic',async t=>{
+  const f=fixture(t);await f.send('/download wiki/source.txt');
+  assert.deepEqual(f.calls.map(c=>c.method),['sendDocument']);
+  assert.deepEqual(f.calls.map(c=>c.options.uploads[0].bytes.toString()),['hello <world>']);
+  assert.deepEqual(f.calls.map(c=>c.options.uploads[0].filename),['source.txt']);
   for(const call of f.calls){assert.equal(call.args.chat_id,-100);assert.equal(call.args.message_thread_id,7);assert.equal(call.args.ephemeral_message_parameters.receiver_user_id,2);assert.ok(call.args.reply_parameters.ephemeral_message_id);assert.equal(call.args.reply_parameters.message_id,undefined);}
 });
 
 test('expanded group file operations preserve ordinary response routing',async t=>{
-  const f=fixture(t,{ephemeral:false});await f.send('/download wiki/source.txt');await f.send('/rules');
-  assert.deepEqual(f.calls.map(c=>c.method),['sendDocument','sendDocument']);
+  const f=fixture(t,{ephemeral:false});await f.send('/download wiki/source.txt');
+  assert.deepEqual(f.calls.map(c=>c.method),['sendDocument']);
   for(const call of f.calls){assert.equal(call.args.ephemeral_message_parameters,undefined);assert.equal(call.args.message_thread_id,7);assert.ok(call.args.reply_parameters.message_id);}
 });
 

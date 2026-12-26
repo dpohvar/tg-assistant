@@ -8,11 +8,10 @@ export function createUploadInvitations({db,now=Date.now}){
   return {
     register(botId,request,sent,{name,args}){
       cleanup();const bot=db.getBot(botId),id=sent?.ephemeral_message_id??sent?.message_id;
-      if(!bot||!['upload','set_rules'].includes(name)||!Number.isSafeInteger(id)||id<=0||sent.from?.id!==bot.telegramId||sent.chat?.id!==request.chat.id||sent.ephemeral_message_id!==undefined&&sent.receiver_user?.id!==request.from?.id)return;
+      if(!bot||name!=='upload'||!Number.isSafeInteger(id)||id<=0||sent.from?.id!==bot.telegramId||sent.chat?.id!==request.chat.id||sent.ephemeral_message_id!==undefined&&sent.receiver_user?.id!==request.from?.id)return;
       const key=address(botId,sent,request.from.id);
       const path=args[0]?.value;
-      const text=name==='upload'?`/upload ${path}`:'/rules set';
-      const command={text,entities:name==='upload'?[{type:'code',offset:8,length:path.length}]:[]};
+      const command={text:`/upload ${path}`,entities:[{type:'code',offset:8,length:path.length}]};
       const entry={botId,name,command,expiresAt:now()+3600000,fingerprint:identity(sent),busy:null};pending.set(key,entry);return entry;
     },
     acquire(botId,message){

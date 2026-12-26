@@ -1,22 +1,34 @@
 import {roles} from '../access/scope.mjs';
 import {changeModel,changeEffort} from '../agents/settings.mjs';
 import {createPanelHost} from './host.mjs';
+import {createInputRequests} from './input.mjs';
+import {createChatSection} from './chat.mjs';
+import {createPeopleSection} from './people.mjs';
+import {createRulesSection} from './rules.mjs';
 import {PAGE,MESSAGE_PAGE,clip,renderAgent,renderChats,renderModels,renderMessages,renderTasks,renderTask} from './views.mjs';
 
 const CATALOG_TTL=600000;
+// Sections that do not belong to one chat.
+const PLAIN={user:{name:'users',page:0},owner:{name:'owner'},rules:{name:'rules'}};
 const count=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
 
-// One panel per user and bot serves /agent and /task. Actions call the same controller
-// functions as before; this module adds navigation, permissions and confirmations.
-export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},scheduler,agentControl,controlReply,agentStatus,contextStatus,setAgentState,clearContext,models}){
+// One panel per user and bot serves all its commands. Actions call controller functions;
+// this module adds navigation, permissions and confirmations. It draws the agent and task
+// screens itself. A section is {screens:{NAME:{role,draw,enter?}},actions:{NAME}}.
+export function createControlPanel(deps){
+  const {db,telegram,now=Date.now,onError=()=>{},scheduler,agentControl,controlReply,agentStatus,contextStatus,setAgentState,clearContext,models}=deps;
   const sql=db.sql,catalog={models:null,failed:false,at:-Infinity,loading:null};
   const agentById=(botId,id)=>sql.prepare('SELECT * FROM agents WHERE botId=? AND agentId=?').get(botId,id);
   const holds=(s,role)=>Boolean(db.getBot(s.botId))&&(roles[db.role(s.botId,s.userId)]??0)>=roles[role];
   const allow=(s,role)=>{if(!holds(s,role))throw Object.assign(new Error(`Access denied. This needs the ${role} role or higher.`),{safe:true});};
   const local=(s,chatId)=>chatId===s.home?s.group?'manager':'user':'admin';
-  const needed=(s,screen)=>['agent','tasks','task'].includes(screen.name)?local(s,screen.chatId):'admin';
+  const needed=(s,screen)=>sections.screens[screen.name]?.role(s,screen)??(['agent','tasks','task'].includes(screen.name)?local(s,screen.chatId):'admin');
   const errorText=(_s,error)=>clip(error?.message??'Operation failed.',300);
-  const host=createPanelHost({db,telegram,now,onError,prefix:'cp',name:'Panel',again:'Send the command again.',authorize:s=>allow(s,needed(s,s.screen)),draw,act,errorText});
+  const host=createPanelHost({db,telegram,now,onError,prefix:'cp',name:'Panel',again:'Send the command again.',authorize:s=>allow(s,needed(s,s.screen)),draw,act,errorText,onDispose:s=>input.cancel(s)});
+  const input=createInputRequests({db,telegram,host,now});
+  const context={...deps,now,onError,host,input,allow,holds,local,label,name,errorText,quick,effect,ask};
+  const sections={screens:{},actions:{}};
+  for(const section of [createChatSection,createPeopleSection,createRulesSection].map(create=>create(context)))for(const part of ['screens','actions'])Object.assign(sections[part],section[part]);
 
   function label(s,chatId){
     if(chatId===s.home)return 'This chat';
@@ -42,8 +54,9 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
     if(!catalog.loading)catalog.failed=false;
     return catalog.loading??=Promise.resolve().then(models).then(list=>{Object.assign(catalog,{models:list,failed:false,at:now()});return list;},error=>{catalog.failed=true;catalog.models=null;onError(error);return null;}).finally(()=>{catalog.loading=null;});
   }
-  // The card opens at once; the model rows are filled in when the catalog arrives.
-  function fillCatalog(s,force){
+  // Screens open at once; slow rows are filled in when their data arrives.
+  function enter(s,force){
+    sections.screens[s.screen.name]?.enter?.(s);
     if(!['agent','models'].includes(s.screen.name)||!holds(s,'admin'))return;
     const pending=loadCatalog(force),view=s.view;
     if(pending)host.track(pending.then(()=>{if(s.active&&s.view===view&&!s.busy)return host.publish(s,{keep:true});}).catch(onError));
@@ -61,6 +74,7 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
     const admin=holds(s,'admin'),common={screen,admin,confirmation:s.confirmation,status:s.status,more:s.more,catalog};
     const a=screen.chatId===undefined?null:db.agent(s.botId,screen.chatId),shown=screen.chatId===undefined?'':label(s,screen.chatId);
     const paged=(all,size)=>{screen.page=Math.min(screen.page,Math.max(0,Math.ceil(all.length/size)-1));return {total:all.length,items:all.slice(screen.page*size,(screen.page+1)*size)};};
+    const own=sections.screens[screen.name];if(own)return {rich:own.draw(s,screen,button,{...common,paged})};
     if(screen.name==='agent'){
       const chat=db.getChat(s.botId,screen.chatId),bot=db.getBot(s.botId),state=a?agentStatus(a.agentId):{status:'idle',queue:0};
       const enabled=Boolean(chat.agentEnabled&&a),compaction=a?agentControl.status(a.agentId).compact:null;
@@ -70,7 +84,9 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
         busyWork:enabled&&(phase!=='idle'&&phase!=='paused'||state.queue>0||Boolean(compaction)),canCompact:enabled&&Boolean(a.threadId)&&!compaction&&!['paused','cancelling','unknown'].includes(phase),now:now()},button)};
     }
     if(screen.name==='chats'){
-      const rows=sql.prepare("SELECT chats.*,agents.agentId,agents.model FROM chats LEFT JOIN agents USING(botId,chatId) WHERE botId=? AND (chatType!='channel' OR agentId IS NOT NULL)").all(s.botId)
+      const rows=sql.prepare("SELECT chats.*,agents.agentId,agents.model FROM chats LEFT JOIN agents USING(botId,chatId) WHERE botId=?").all(s.botId)
+        // A channel has no agent of its own, so it is listed only for /chat.
+        .filter(c=>screen.to==='chat'||c.chatType!=='channel'||c.agentId)
         .map(c=>({chatId:c.chatId,agentId:c.agentId,model:c.model,enabled:Boolean(c.agentEnabled&&c.agentId),label:name(c)}))
         .sort((x,y)=>y.enabled-x.enabled||Boolean(y.agentId)-Boolean(x.agentId)||x.label.localeCompare(y.label)||x.chatId-y.chatId);
       return {rich:renderChats({...common,...paged(rows,PAGE)},button)};
@@ -94,7 +110,7 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
   }
 
   // `role` is checked again inside the effect: the screen may have changed meanwhile.
-  const effect=(s,role,status,fn)=>host.operation(s,status,async()=>{allow(s,role);return fn();});
+  function effect(s,role,status,fn){return host.operation(s,status,async()=>{allow(s,role);return fn();});}
   async function quick(s,role,fn){
     try{allow(s,role);s.status=await fn()??'';}catch(error){s.status='Failed: '+errorText(s,error);onError(error);}
     await host.publish(s);
@@ -148,18 +164,19 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
   async function act(s,entry,cb){
     const {screen,botId}=s;
     if(entry.go){
-      try{allow(s,needed(s,entry.go));s.screen=entry.go;s.status='';s.confirmation=null;s.more=false;}catch(error){s.status='Failed: '+errorText(s,error);}
-      await host.publish(s);fillCatalog(s);return;
+      try{allow(s,needed(s,entry.go));s.screen=entry.go;s.status='';s.confirmation=null;s.more=false;input.cancel(s);}catch(error){s.status='Failed: '+errorText(s,error);}
+      await host.publish(s);enter(s);return;
     }
     if(entry.do==='confirm'){
       const c=s.confirmation;s.confirmation=null;if(!c)throw new Error('Confirmation expired.');
       return effect(s,c.role,c.status,c.run);
     }
     s.confirmation=null;s.status='';
-    if(entry.do==='refresh'){if(catalog.failed)loadCatalog(true);await host.publish(s);fillCatalog(s);return;}
+    if(entry.do==='refresh'){if(catalog.failed)loadCatalog(true);await host.publish(s);enter(s);return;}
     if(entry.do==='cancel')return host.publish(s);
     if(entry.do==='more'){s.more=!s.more;return host.publish(s);}
     try{
+      if(sections.actions[entry.do])return await sections.actions[entry.do](s,entry,cb);
       if(entry.do==='model'||entry.do==='effort')return await settings(s,entry);
       if(entry.do==='stopall'||entry.do==='clearall'){
         const stop=entry.do==='stopall',agents=agentsOf(botId).filter(a=>!stop||a.agentEnabled);
@@ -197,18 +214,24 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
   }
 
   return {
-    // `target` is {chatId} or {taskId}; without it the panel shows the current chat.
+    // `target` is {chatId}, {taskId} or {userId}; without it the section shows its first screen.
     open(botId,message,{section,target,hint=''}){
       const home=message.chat.id,group=message.chat.type!=='private';
       return host.open(botId,message,()=>({}),s=>{
-        const chatId=target?.chatId??home,viewer={botId,userId:message.from.id,home,group};
-        const screen=section==='agent'?{name:'agent',chatId}:{name:'tasks',chatId,page:0};
-        if(target&&chatId!==home)screen.back={name:'chats',to:section==='agent'?'agent':'tasks',page:0,back:section==='agent'?{name:'agent',chatId:home}:{name:'tasks',chatId:home,page:0}};
-        const first=target?.taskId?{name:'task',chatId,taskId:target.taskId,back:screen}:screen;
+        const viewer={botId,userId:message.from.id,home,group};
+        const local=(name,chatId)=>({name,chatId,...(['tasks','triggers'].includes(name)?{page:0}:{})});
+        let first;
+        if(PLAIN[section])first=target?.userId?{name:'user',userId:target.userId,back:PLAIN[section]}:{...PLAIN[section]};
+        else{
+          const name=section==='task'?'tasks':section,chatId=target?.chatId??home;first=local(name,chatId);
+          if(target&&chatId!==home)first.back={name:'chats',to:name,page:0,back:local(name,home)};
+          if(target?.taskId)first={name:'task',chatId,taskId:target.taskId,back:first};
+        }
         allow(viewer,needed(viewer,first));
-        return ()=>{Object.assign(s,{home,group,screen:first,more:false,status:hint});};
-      }).then(()=>{const s=host.get(botId,message.from.id);if(s)fillCatalog(s);});
+        return ()=>{input.cancel(s);Object.assign(s,{home,group,screen:first,more:false,status:hint});};
+      }).then(()=>{const s=host.get(botId,message.from.id);if(s?.active)enter(s);});
     },
+    receive:input.receive,
     callback:host.callback,close:host.close,idle:host.idle,
   };
 }

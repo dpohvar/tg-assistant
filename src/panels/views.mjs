@@ -1,16 +1,11 @@
 import {supportedEfforts} from '../codex/model-catalog.mjs';
+import {PAGE,bold,clip,code,inline,off,p,pager,row,table,tail} from './blocks.mjs';
 
 // Pure rendering of the agent and task panel. No effects and no permission decisions:
 // the service passes only what this user may see and owns every button action.
-export const PAGE=10,MESSAGE_PAGE=5;
+export {PAGE,clip};
+export const MESSAGE_PAGE=5;
 const TEXT_LIMIT=3500,MESSAGE_LIMIT=1200;
-const p=text=>({type:'paragraph',text});
-const bold=text=>({type:'bold',text});
-const code=text=>({type:'code',text:String(text)});
-const inline=button=>({type:'button',button});
-const off=text=>({text,disabled:{}});
-const row=buttons=>({type:'buttons',align:'center',buttons});
-export const clip=(text,max)=>{const chars=[...String(text)];return chars.length>max?chars.slice(0,max-1).join('')+'…':chars.join('');};
 const spaced=items=>items.flatMap((x,i)=>i?[' ',x]:[x]);
 const tokens=n=>n===null||n===undefined?'?':n<1000?String(n):`${Math.round(n/1000)}k`;
 export function ago(at,now){
@@ -18,25 +13,6 @@ export function ago(at,now){
   return minutes<1?'just now':minutes<60?`${minutes} min ago`:minutes<1440?`${Math.floor(minutes/60)} h ago`:`${Math.floor(minutes/1440)} d ago`;
 }
 export const schedule=t=>t.at??`${t.cron} (${t.timezone})`;
-
-function table(rows){
-  return {type:'table',is_bordered:true,cells:rows.map(([name,value])=>[{text:name,is_header:true,align:'left',valign:'top'},{text:value,align:'left',valign:'top'}])};
-}
-function tail(blocks,{confirmation,status},button,rows){
-  if(confirmation)blocks.push({type:'divider'},p(confirmation.text),row([button('Confirm',{do:'confirm'},'danger'),button('Cancel',{do:'cancel'})]));
-  else for(const buttons of rows)if(buttons.length)blocks.push(row(buttons));
-  if(status)blocks.push({type:'footer',text:status});
-  return {blocks};
-}
-function pager({screen,total,size},button){
-  const page=screen.page,from=total?page*size+1:0,to=Math.min((page+1)*size,total);
-  const go=(text,ok,target)=>ok?button(text,{go:target},'success'):off(text);
-  return row([
-    ...(screen.back?[button('↩️',{go:screen.back},'success')]:[]),
-    go('◀️',page>0,{...screen,page:page-1}),off(`${from}-${to}/${total}`),go('▶️',to<total,{...screen,page:page+1}),
-    button('🔄',{do:'refresh'},'success'),
-  ]);
-}
 
 function modelRows({catalog,current,more,enabled},button){
   if(!catalog.models){
@@ -84,10 +60,10 @@ export function renderAgent(v,button){
 export function renderChats(v,button){
   const {screen,items,total}=v,blocks=[p(['💬 ',bold(screen.to==='tasks'?'Chats · tasks':'Chats')])];
   if(!items.length)blocks.push(p('No chats are connected.'));
-  for(const c of items)blocks.push(p([inline(button(`${c.enabled?'🟢':c.agentId?'⚪':'➖'} ${c.label}`,{go:screen.to==='tasks'?{name:'tasks',chatId:c.chatId,page:0,back:screen}:{name:'agent',chatId:c.chatId,back:screen}},'link')),
+  for(const c of items)blocks.push(p([inline(button(`${c.enabled?'🟢':c.agentId?'⚪':'➖'} ${c.label}`,{go:{name:screen.to,chatId:c.chatId,...(screen.to==='tasks'?{page:0}:{}),back:screen}},'link')),
     c.agentId?`  ${c.enabled?c.model:'off'}`:'  no agent']));
   blocks.push(pager({screen,total,size:PAGE},button));
-  return tail(blocks,v,button,screen.to==='tasks'?[]:[
+  return tail(blocks,v,button,screen.to!=='agent'?[]:[
     [button('Stop all',{do:'stopall'},'danger'),button('Clear all',{do:'clearall'},'danger')],
     [button('Model for all',{go:{name:'models',scope:'all',back:screen}}),button('Default model',{go:{name:'models',scope:'default',back:screen}})],
   ]);

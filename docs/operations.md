@@ -73,7 +73,7 @@ The release includes x86-64 and ARM64 Linux binaries. PNG frame output does not 
 
 ## Configuration and authentication
 
-Command menus are published automatically, without a configuration flag or agent context reset; see [below](#command-menu-synchronization). Restart loses outstanding in-memory upload invitations; ask for a new `/upload` or `/rules set` invitation. See [command behavior](commands.md#ephemeral-group-commands).
+Command menus are published automatically, without a configuration flag or agent context reset; see [below](#command-menu-synchronization). Restart loses outstanding in-memory upload invitations and closes panels with their open requests; send the command again. See [command behavior](commands.md#ephemeral-group-commands).
 
 ### Command menu synchronization
 
@@ -190,7 +190,7 @@ The controller explicitly disables Codex shell snapshots for model sessions, inc
 4. After instruction or tool-contract changes, use Admin **Clear all** in `/agent` → **All chats** of each child bot, or clear selected agents. Clear waits for current work and retains queued input, history, notes, files and tasks. A resumed native session alone is not a replacement for resetting stale instructions.
 5. Complete bounded live runtime/tool probes appropriate to the upgrade.
 
-The current schema is **23**. Migration records prevent reapplying completed migrations; a database newer than the controller supports is rejected. Do not delete/recreate the database to resolve migration failure: diagnose the cause and retry. Old code must not open the upgraded database. Return to old code only with its pre-upgrade database/files backup; there is no in-place reverse migration. For details see [Storage](storage.md). `/rules set` clears contexts itself; MCP set/delete waits for current work and refreshes the App Server while preserving context, so those changes do not require a manual clear.
+The current schema is **24**. Migration records prevent reapplying completed migrations; a database newer than the controller supports is rejected. Do not delete/recreate the database to resolve migration failure: diagnose the cause and retry. Old code must not open the upgraded database. Return to old code only with its pre-upgrade database/files backup; there is no in-place reverse migration. For details see [Storage](storage.md). `/rules set` clears contexts itself; MCP set/delete waits for current work and refreshes the App Server while preserving context, so those changes do not require a manual clear.
 
 Keep logs private. Do not publish raw RPC payloads, base64 image results, token-bearing Telegram URLs or unsanitized shell/Codex logs; those can contain vault credentials. For the permissions and secret boundaries, see [Security](security.md). Runtime version warnings indicate unvalidated compatibility, not successful production acceptance.
 

@@ -2,13 +2,15 @@ import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {BrowseFiles,MAX_BYTES} from './files.mjs';
 import {renderBrowse} from './render.mjs';
+import {rulesText} from '../files/rules.mjs';
+import {RULES_EFFECT} from '../panels/rules.mjs';
 import {topicIdOf} from '../telegram/topics.mjs';
 import {createPanelHost,PANEL_TTL,address,identity,sameAddress} from '../panels/host.mjs';
 
 const CACHE_BYTES=64*1024*1024;
 const noop=()=>{};
 
-export function createBrowse({db,config,telegram,fetchDocument,now=Date.now,onError=noop,run=(_bot,fn)=>fn()}){
+export function createBrowse({db,config,telegram,fetchDocument,updateRules,now=Date.now,onError=noop,run=(_bot,fn)=>fn()}){
   const operations=new Map();
   const gated=(bot,fn)=>{const job=(operations.get(bot)??Promise.resolve()).catch(noop).then(()=>run(bot,fn));operations.set(bot,job);job.finally(()=>{if(operations.get(bot)===job)operations.delete(bot);}).catch(noop);return job;};
   const role=(bot,user)=>{if(!db.getBot(bot)||!['admin','owner'].includes(db.role(bot,user)))throw new Error('Access denied. Admin or owner required.');};
@@ -87,6 +89,10 @@ export function createBrowse({db,config,telegram,fetchDocument,now=Date.now,onEr
         if(s.path===selected)s.attachment=item;
       });
     }
+    if(entry.action==='rules')return operation(s,'Checking the file…',async()=>{
+      const {version}=files.info(selected);rulesText(files.read(selected));
+      if(s.view===view)s.confirmation={kind:'rules',source:selected,version,note:RULES_EFFECT};
+    });
     if(entry.action==='delete')return operation(s,'Preparing deletion…',async assert=>{const plan=await files.planDelete(selected,{assert});if(s.view===view)s.confirmation=plan;});
     if(entry.action==='paste'){
       if(!s.clipboard)throw new Error('Clipboard is empty.');const source=s.clipboard,target=s.path;
@@ -94,6 +100,10 @@ export function createBrowse({db,config,telegram,fetchDocument,now=Date.now,onEr
     }
     if(entry.action==='confirm'){
       const plan=s.confirmation;if(!plan)throw new Error('Confirmation expired.');s.confirmation=null;
+      if(plan.kind==='rules')return operation(s,'Updating the rules…',async assert=>{
+        const text=await gated(s.botId,()=>{if(files.info(plan.source).version!==plan.version)throw new Error('The file has changed. Check it and repeat.');return rulesText(files.read(plan.source));});
+        assert();await updateRules(s.botId,text);return 'Rules updated. Agent contexts are being cleared.';
+      },{gated:false});
       return operation(s,plan.kind==='delete'?'Deleting…':plan.kind==='copy'?'Copying…':'Saving upload…',async assert=>{
         await mutate(s,plan,assert);
         if(plan.kind==='delete'&&(s.path===plan.source||s.path.startsWith(plan.source+'/'))){s.path=path.posix.dirname(plan.source);s.page=0;}

@@ -435,26 +435,16 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
   };
   const fileAbort=new AbortController();
   const fetchDocument=createDocumentFetcher({telegram,signal:fileSignal?AbortSignal.any([fileSignal,fileAbort.signal]):fileAbort.signal});
-  const browse=createBrowse({db,config,telegram,fetchDocument,now:clock,onError,run:(botId,fn)=>gate.run(botId,fn)});
-  const updateRules = async (botId, document, force) => {
-    const bytes = typeof document.text === 'string' ? Buffer.from(document.text, 'utf8') : await fetchDocument(botId, document); new TextDecoder('utf8', { fatal: true }).decode(bytes);
-    const rulesDir = path.join(config.dataDir, 'rules', botId); fs.mkdirSync(rulesDir, { recursive: true }); fs.writeFileSync(path.join(rulesDir, 'AGENTS.md'), bytes);
+  const browse=createBrowse({db,config,telegram,fetchDocument,updateRules:(...args)=>updateRules(...args),now:clock,onError,run:(botId,fn)=>gate.run(botId,fn)});
+  const updateRules = async (botId, text) => {
+    const rulesDir = path.join(config.dataDir, 'rules', botId); fs.mkdirSync(rulesDir, { recursive: true }); fs.writeFileSync(path.join(rulesDir, 'AGENTS.md'), text);
     db.sql.prepare('UPDATE bots SET rulesVersion=rulesVersion+1 WHERE botId=?').run(botId);
     for (const a of db.sql.prepare('SELECT * FROM agents WHERE botId=?').all(botId)) {
       control.invalidate(a.agentId,'rules');
-      if (!force && (queue.state(a.agentId).busy || agent.hasBackground?.(a.agentId))) continue;
+      if (queue.state(a.agentId).busy || agent.hasBackground?.(a.agentId)) continue;
       await control.idleAgent(a.agentId);lifecycle.invalidate(a.agentId); db.sql.prepare('UPDATE agents SET threadId=NULL,threadRulesVersion=NULL WHERE agentId=?').run(a.agentId); await agent.deleteSession?.(a.agentId, a.threadId);control.retired(a.agentId);websockets.closeAgent(a.agentId,'context_reset');
     }
   };
-  const readRulesFile = (botId, input) => gate.run(botId, () => {
-    if (path.isAbsolute(input) || path.extname(input).toLowerCase() !== '.md') throw new Error('Rules path must be a relative Markdown file path.');
-    const files = new BotFiles(path.join(config.botsDir, botId));
-    if (files.parts(input)[0] === '.temp') throw new Error('Rules path must be in the bot wiki.');
-    let bytes;
-    try { bytes = files.read(input); } catch { throw new Error('Could not read the Markdown file from the bot wiki.'); }
-    try { return new TextDecoder('utf8', {fatal:true,ignoreBOM:true}).decode(bytes); }
-    catch { throw new Error('Rules file must contain valid UTF-8 text.'); }
-  });
   const masterCommands = config ? createMaster({ db, config, rolesChanged,
     onBotAdded: id => { deleting.delete(id); mcpOAuth.allowBot(id); gate.held.delete(id); config.onBotAdded?.(id); },
     onBotRemoved: async id => {
@@ -533,8 +523,8 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
   const widgetReady=guest.recover().catch(onError).then(()=>widgets?.recover().catch(onError)).then(()=>inlineEvents.drain());
   sayEvents=createSayEvents({db,store:ephemeralStore,messages:ephemeralMessages,telegram,queue,assertCurrent,onError,isUnavailable:(botId,chatId)=>lifecycle.closed||deleting.has(botId)||isStopping(botId,chatId),resolveScope:record=>{const scope=lifecycle.scope(record);scopes.set(record.agentId,scope);if(gate.held.has(record.botId))queue.setPaused(record.agentId,true);return scope;}});
   const agentStatus = id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length,busy:Boolean(queue.agentJobs.get(id)?.size||agent.hasBackground?.(id))});
-  const panels = createControlPanel({db,telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models()});
-  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, panels, stopAgent, updateRules, readRulesFile, websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
+  const panels = createControlPanel({db,telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models(),stopAgent,rolesChanged,updateRules,fetchDocument,config:config??{}});
+  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, panels, websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
   for (const record of db.sql.prepare('SELECT * FROM agents').all()) {if(!db.getChat(record.botId,record.chatId).agentEnabled)queue.setHeld(record.agentId,'disabled',true);if(record.stopPending)finishStop(record);else if(record.contextResetPending)resetContext(record);}
   const ready=control.recover().then(()=>widgetReady);
   return {

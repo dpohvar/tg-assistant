@@ -1,0 +1,3 @@
+ALTER TABLE roles ADD COLUMN name TEXT;
+ALTER TABLE roles ADD COLUMN username TEXT;
+INSERT INTO schema_migrations VALUES(24);
