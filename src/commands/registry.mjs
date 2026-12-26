@@ -21,7 +21,7 @@ export const COMMANDS=[
   define('mcp','mcp','Manage MCP connections','admin',null),
   define('widget','widget','Manage widgets','admin','admin'),
 ];
-const MASTER_COMMANDS=[
+export const MASTER_COMMANDS=[
   {command:'help',section:null,description:'Command help'},
   {command:'bot',section:'bot',description:'Manage child bots'},
   {command:'usage',section:'usage',description:'Show usage statistics'},

@@ -15,12 +15,12 @@ import { createCommands } from '../../src/commands/router.mjs';
 test('router uses the same parser for paths and master commands',async t=>{
  const db=openDatabase(':memory:'); t.after(()=>db.close()); db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});
  const calls=[],opened=[],replies=[];
- const router=createCommands({db,config:{serviceOwnerId:1},telegram:{call:async(_b,_m,a)=>replies.push(a)},browse:{receive:async()=>false,open:async(_b,_m,dir)=>opened.push(dir)},masterCommands:async(n,args)=>calls.push({n,args})});
+ const router=createCommands({db,config:{serviceOwnerId:1},telegram:{call:async(_b,_m,a)=>replies.push(a)},browse:{receive:async()=>false,open:async(_b,_m,dir)=>opened.push(dir)},master:{add:async(...args)=>{calls.push(args);return 'b';}},masterPanel:{receive:async()=>false,open:async()=>{}}});
  const msg=text=>({text,message_id:1,chat:{id:1,type:'private'},from:{id:1}});
  await router.handle('b',{...msg('/browse file name.txt'),entities:[{type:'code',offset:8,length:13}]});assert.deepEqual(opened,['file name.txt']);
  await router.handle('b',msg('/browse file name.txt'));assert.equal(opened.length,1);assert.match(replies.at(-1).text,/code format/);
  await router.handle('master',{...msg('/bot add 123:abc'),entities:[{type:'code',offset:9,length:7}]});
- assert.deepEqual(calls.pop(),{n:'newbot',args:['123:abc']});
+ assert.deepEqual(calls.pop(),['123:abc',1]);
  await router.handle('b',{...msg('/browse a'),entities:[{type:'bold',offset:8,length:1}]});
  assert.equal(opened.length,1);assert.match(replies.at(-1).text,/Unsupported formatting/);
 });

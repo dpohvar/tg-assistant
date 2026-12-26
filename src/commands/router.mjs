@@ -1,6 +1,6 @@
 import {topicIdOf} from '../telegram/topics.mjs';
 import {createCommandReply,isEphemeral} from './replies.mjs';
-import {usageReport} from './usage.mjs';
+import {handleMaster,masterSecret,masterSections} from './master.mjs';
 import {connectionSections,handleConnections} from './connections.mjs';
 import {fileSections,handleFiles} from './files.mjs';
 import {handleOwned,ownedSections} from './owned.mjs';
@@ -12,16 +12,14 @@ import { handleAgent } from "./agent.mjs";
 import {
   parseArguments,
   syntaxError,
-  validateArguments,
 } from "./arguments.mjs";
-import { commandError, range } from "./contract.mjs";
+import { commandError } from "./contract.mjs";
 import { helpSections, helpMessages, resolveHelpSection } from "./help.mjs";
 import { createAccess } from "../access/scope.mjs";
-export { range };
 export function createCommands(deps) {
   const active=new Map();
   return {close(botId){for(const [response,id] of active)if(botId===undefined||id===botId)response.close();},async handle(botId,m){
-    if(await deps.panels?.receive?.(botId,m)||await deps.browse?.receive(botId,m))return true;
+    if(botId==='master'?await deps.masterPanel?.receive(m):await deps.panels?.receive?.(botId,m)||await deps.browse?.receive(botId,m))return true;
     const match=/^\/([a-z_]+)(?:@([\w]+))?(?:\s|$)/i.exec(m.text??'');
     const isBotAddress=createBotAddressMatcher({db:deps.db,telegram:deps.telegram,botId});
     if(match?.[2]&&!await isBotAddress(match[2]))return false;
@@ -145,10 +143,7 @@ function createCommandRouter(deps) {
         return { chat, a: db.agent(botId, chatId) };
       };
       let dropped = false, sensitive = (section === "mcp" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) || (section === "vault" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) ||
-        (section === "bot" &&
-          /^\s*add(?:\s|$)/.test(
-            source.text.slice(match[0].trimEnd().length),
-          )) ||
+        (botId === "master" && masterSecret(source.text.slice(match[0].trimEnd().length))) ||
         (section === "git" &&
           /^\s*setup\s+/.test(source.text.slice(match[0].trimEnd().length)));
       try {
@@ -161,7 +156,6 @@ function createCommandRouter(deps) {
         sensitive =
           sensitive ||
           (section === "mcp" && parts[0] === "set") || (section === "vault" && parts[0] === "set") ||
-          (section === "bot" && parts[0] === "add") ||
           (section === "git" && parts[0] === "setup" && parts.length > 1);
         if (
           parsed.some((a) => a.type === "pre") &&
@@ -199,71 +193,8 @@ function createCommandRouter(deps) {
           return true;
         }
         if (botId === "master") {
-          if(section==='usage'){await send(usageReport({db,args:parts,reply:m.reply_to_message,masterTelegramId:config.masterTelegramId}));return true;}
-          if (section !== "bot") throw syntaxError("Unknown command.");
-          const action = parts.shift() ?? "list";
-          if (action === "list") {
-            if (parts.length > 1) throw syntaxError("Invalid arguments.");
-            const rows = db.sql
-                .prepare("SELECT * FROM bots ORDER BY telegramId")
-                .all(),
-              [lo, hi] = range(parts[0]),
-              selected = rows.slice(lo, hi);
-            let text = selected.length
-              ? `${lo + 1}-${lo + selected.length} / ${rows.length}\n`
-              : "No records";
-            const entities = [];
-            for (const b of selected) {
-              text += "@" + b.username + " ";
-              entities.push({
-                type: "code",
-                offset: text.length,
-                length: String(b.telegramId).length,
-              });
-              text += b.telegramId + " — owner ";
-              entities.push({
-                type: "code",
-                offset: text.length,
-                length: String(b.ownerId).length,
-              });
-              text += b.ownerId + "\n";
-            }
-            await send({ text, entities });
-            return true;
-          }
-          if (action === "info" || (action === "owner" && parts[0] !== "set")) {
-            if (parts.length !== 1) throw syntaxError("Specify @BotName.");
-            const b = db.sql
-              .prepare("SELECT * FROM bots WHERE lower(username)=lower(?)")
-              .get(parts[0].replace(/^@/, ""));
-            if (!b) throw syntaxError("Bot not found.");
-            let profile = {};
-            if (action === "info")
-              try {
-                profile = await telegram.call(b.botId, "getMe");
-              } catch {}
-            await send(
-              `${profile.first_name ?? b.username}\n@${b.username} ${b.telegramId}\nOwner: ${b.ownerId}` +
-                (action === "info"
-                  ? `\nChats: ${db.sql.prepare("SELECT COUNT(*) AS n FROM chats WHERE botId=?").get(b.botId).n}\nEnabled agents: ${db.sql.prepare("SELECT COUNT(*) AS n FROM chats JOIN agents USING(botId,chatId) WHERE botId=? AND agentEnabled=1").get(b.botId).n}\nDisabled agents: ${db.sql.prepare("SELECT COUNT(*) AS n FROM chats JOIN agents USING(botId,chatId) WHERE botId=? AND agentEnabled=0").get(b.botId).n}`
-                  : ""),
-            );
-            return true;
-          }
-          let name;
-          if (action === "add") name = "newbot";
-          else if (action === "delete") name = "delete_bot";
-          else if (action === "owner" && parts.shift() === "set")
-            name = "set_owner";
-          else throw syntaxError("Unknown bot action.");
-          validateArguments(
-            name,
-            parts.map((value) => ({ type: "text", value })),
-          );
-          await deps.masterCommands(name, parts, m, async (b, msg, text) =>
-            send(typeof text==='string'?text.replaceAll("/delete_bot", "/bot delete"):text),
-          );
-          return true;
+          if(!masterSections.has(section))throw syntaxError('Unknown command.');
+          return await handleMaster({section,parts,m,db,master:deps.master,panel:deps.masterPanel,drop});
         }
         if (section === "agent")
           return await handleAgent({parts,db,botId,m,target,panels:deps.panels});

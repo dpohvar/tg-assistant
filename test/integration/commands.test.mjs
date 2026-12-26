@@ -4,14 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../../src/storage/database.mjs';
-import { createCommands, range } from '../../src/commands/router.mjs';
-test('admin cannot appoint admin; command error is a reply, range accepts single N', async t => {
+import { createCommands } from '../../src/commands/router.mjs';
+test('admin cannot appoint admin; command error is a reply', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-commands-')), db = openDatabase(path.join(root, 'db.sqlite')); t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
   db.registerBot({ botId: 'b1', telegramId: 42, username: 'test', ownerId: 1 }); db.setRole('b1', 2, 'admin');
   const calls = []; const commands = createCommands({ db, config: { dataDir: root }, telegram: { call: async (...a) => calls.push(a) } });
   await commands.handle('b1', { message_id: 5, chat: { id: 2, type: 'private' }, from: { id: 2 }, text: '/user set 3 admin' });
   assert.equal(db.role('b1', 3), null); assert.equal(calls[0][2].reply_parameters.message_id, 5);
-  assert.deepEqual(range('5'), [4, 5]); assert.throws(() => range('five'));
 });
 
 test('private child start explains inline activation without creating or enabling an agent',async t=>{

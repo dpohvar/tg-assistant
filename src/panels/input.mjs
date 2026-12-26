@@ -1,7 +1,7 @@
 import {randomInt} from 'node:crypto';
 import {topicIdOf} from '../telegram/topics.mjs';
 import {isEphemeral} from '../commands/replies.mjs';
-import {COMMANDS} from '../commands/registry.mjs';
+import {COMMANDS,MASTER_COMMANDS} from '../commands/registry.mjs';
 import {PANEL_TTL,address,identity,sameAddress} from './host.mjs';
 
 export const PICKER_CANCEL='✖ Cancel selection';
@@ -9,7 +9,7 @@ export const PICKER_CANCEL='✖ Cancel selection';
 // restart and keyboards sent by agents are left alone.
 const PICKER_FIRST=1900000000,PICKER_LAST=1999999999;
 const ourPicker=id=>Number.isSafeInteger(id)&&id>=PICKER_FIRST&&id<=PICKER_LAST;
-const commands=new Set(COMMANDS.map(c=>c.command));
+const commands=new Set([...COMMANDS,...MASTER_COMMANDS].map(c=>c.command));
 const isCommand=text=>commands.has(/^\/([a-z_]+)(?:@\w+)?(?:\s|$)/i.exec(text??'')?.[1].toLowerCase());
 const noop=()=>{};
 const personOf=user=>({id:user.user_id,name:[user.first_name,user.last_name].filter(Boolean).join(' ')||null,username:user.username??null});
@@ -17,7 +17,7 @@ const personOf=user=>({id:user.user_id,name:[user.first_name,user.last_name].fil
 // Text, documents and people that panel screens ask for. One request is open per user
 // and bot. It lives in memory and closes with its panel session.
 // `peers` is shared by the panels of one controller: it tells them about each other's requests.
-export function createInputRequests({db,telegram,host,now=Date.now,peers=[]}){
+export function createInputRequests({telegram,host,now=Date.now,peers=[]}){
   const open=new Map(),key=(botId,userId)=>`${botId}:${userId}`;
   const has=(botId,userId)=>open.has(key(botId,userId));peers.push(has);
   const call=(botId,method,args)=>telegram.call(botId,method,args).catch(noop);
@@ -54,7 +54,7 @@ export function createInputRequests({db,telegram,host,now=Date.now,peers=[]}){
     if(m.users_shared)return true;
     if(isCommand(m.text)||topicIdOf(m)!==r.topic)return false;
     const quoted=m.reply_to_message;
-    if(quoted)return sameAddress(r.address,quoted)&&quoted.from?.id===db.getBot(r.s.botId)?.telegramId&&identity(quoted)===r.fingerprint;
+    if(quoted)return sameAddress(r.address,quoted)&&quoted.from?.id===host.selfId(r.s.botId)&&identity(quoted)===r.fingerprint;
     // Telegram may omit the quote of a hidden reply. Such a message is addressed to
     // this bot alone, so the user's only open request is its only possible target.
     return isEphemeral(m)&&r.address.ephemeral&&!peers.some(other=>other!==has&&other(r.s.botId,r.s.userId));

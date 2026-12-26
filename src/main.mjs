@@ -25,7 +25,7 @@ fs.rmSync(readyPath, { force: true });
 const db = openDatabase(path.join(config.dataDir, 'controller.sqlite'));
 const tokens = new Map((config.initialBots ?? []).map(bot => [bot.botId, bot.tokenFile]));
 const telegram = createTelegram({ getToken: botId => { const file = botId === 'master' ? config.masterTokenFile : tokens.get(botId) ?? db.getBot(botId)?.secretRef; return file ? fs.readFileSync(file, 'utf8').trim() : null; } });
-config.masterTelegramId = (await telegram.call('master', 'getMe')).id;
+({ id: config.masterTelegramId, username: config.masterUsername } = await telegram.call('master', 'getMe'));
 for (const bot of config.initialBots ?? []) {
   const me = await telegram.call(bot.botId, 'getMe');
   if (me.id === config.masterTelegramId) throw new Error('Cannot register the master bot as a child.');

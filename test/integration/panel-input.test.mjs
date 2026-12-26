@@ -16,7 +16,7 @@ function fixture(t,{chat=1,ephemeral=chat<0}={}){
   }};
   let input;
   const host=createPanelHost({db,telegram,now:()=>at,prefix:'cp',name:'Panel',again:'Again.',authorize:()=>{if(denied)throw new Error('Access denied.');},draw:(s,button)=>({rich:{blocks:[button('x',{})]}}),act:async()=>{},errorText:(_s,e)=>e.message,onDispose:s=>input.cancel(s)});
-  input=createInputRequests({db,telegram,host,now:()=>at});
+  input=createInputRequests({telegram,host,now:()=>at});
   t.after(async()=>{host.close();await host.idle();db.close();});
   const source={message_id:ephemeral?0:5,...(ephemeral?{ephemeral_message_id:5,receiver_user:{id:42}}:{}),date:1000,from:{id:1},chat:{id:chat,type:chat<0?'supergroup':'private'},text:'/user'};
   const session=()=>host.get('b',1);

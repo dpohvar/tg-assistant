@@ -4,8 +4,8 @@ import {sectionsFor} from './registry.mjs';
 function availableCommands({ master = false, role, group = false }) {
   if (master)
     return {
-      usage: '/usage\n/usage all\n/usage @BOT\n/usage @BOT hours|days|months|years',
-      bot: "/bot list [RANGE]\n/bot add TOKEN [OWNER_ID]\n/bot info @BotName\n/bot owner [set] @BotName [USER_ID]\n/bot delete @BotName",
+      usage: '/usage\n/usage @BotName',
+      bot: "/bot\n/bot @BotName\n/bot add TOKEN [OWNER_ID]\n/bot token TOKEN",
     };
   const admin = ["admin", "owner"].includes(role);
   // Syntax varies by role here; which sections exist is decided by the registry.
@@ -36,7 +36,7 @@ function availableCommands({ master = false, role, group = false }) {
 const descriptions = {
   say:'Send hidden correspondence to the enabled agent of this group, including without an application role. Uses the normal chat queue and shared context, without extra permissions or priority. Telegram must send the command as ephemeral.',
   widget:'Inspect and delete programmable Telegram widgets without invoking the model. Admin or owner only. Widgets belong to their creating agent, even when published in another permitted chat. Active and disabled registrations retain saved state and count toward the ten-widget limit.',
-  usage: 'Inspect reported token usage and native image generation across child bots. Master bot only, for the service owner in private messages. UTC calendar buckets; removed bots retain their statistics. Reply /usage to an intact master usage report to compare lifetime counters.',
+  usage: 'Inspect reported token usage and native image generation across child bots. Master bot only, for the service owner in private messages. Removed bots retain their statistics.',
   agent: 'Control conversational agents: inspect their state, start or stop them, reset context, inspect inter-agent messages and choose models. A local command needs user or higher in private chats, manager or higher in groups. Explicit targets and model commands need admin or owner.',
   task: 'Inspect scheduled actions, retry missed or failed actions, or delete schedules. Local operations need user or higher in private chats, manager or higher in groups. Operations on another chat need admin or owner. Ask the agent to create a task; these commands manage existing tasks.',
   chat: 'Inspect chats connected to this bot and their agent state, or make the bot leave a group/channel. Local information needs user or higher in private chats, manager or higher in groups. Explicit chat targets and lists need admin or owner.',
@@ -55,10 +55,8 @@ const descriptions = {
 
 const details = {
   '/say MESSAGE':'Send free-form text and Telegram formatting to the current group agent. The controller prepares a private response that the agent may edit or delete; public output depends on your request. Does not enable an agent or start public listening. Private snapshots are retained for 30 days outside ordinary history. Direct messages are already private; /say is for groups.',
-  '/usage': 'Show lifetime totals for each child bot, sorted by input tokens. Includes removed bots. Reply with this command to an intact usage report from the master to compare counters since its Telegram send time; comparisons sort by input-token increase. Exact image bytes in reports enable comparison without saved snapshots.',
-  '/usage all': 'Show lifetime usage summed across all child bots, including removed ones. No period option is accepted. Total from is the service collection start. Reply /usage to this report for the combined increase.',
-  '/usage @BOT': 'Show lifetime input/output tokens, native image generation starts and generated file bytes for one bot. Total from is its collection start, not registration history before this feature. This bot is resolved by username; reports include the stable Telegram ID.',
-  '/usage @BOT hours|days|months|years': 'Show lifetime totals and nonzero UTC calendar buckets, newest first: current hour plus 23 previous hours, current day plus 29 previous days, current month plus 11 previous months, or all recorded years. The open bucket is marked in progress. Truncation keeps complete blocks. This option requires one bot, not all.',
+  '/usage': 'Compare bots over 24 hours, 7 or 30 days, 12 months or all time, in UTC. New in is input without cached tokens; bots without usage are only counted. Open a bot to see exact numbers and bars by hour, day, month or year. Set mark sends a message that remembers the current counters: press Update under it, or reply to it with /usage, to see the usage since then. The mark is kept in that message only and lives until you delete it.',
+  '/usage @BotName': 'Open the usage of one bot with exact numbers and bars, including a bot that was removed from the service.',
   '/agent': 'Open an interactive panel for this chat’s agent: turn it on or off, cancel its work, clear its context and open its tasks. Admins also choose the model and effort, see context usage, compact it, read messages between agents and reach every other chat. Turning off and clearing ask for confirmation. In groups only you see the panel.',
   '/agent AGENT_ID': 'Open the same panel for the selected agent of this bot. Requires admin or owner for another chat.',
   '/task': 'Open an interactive list of this chat’s scheduled tasks. Open a task to read its instruction, retry a missed action or delete it. Deleting and mass actions ask for confirmation. Retrying may repeat effects completed before a failure.',
@@ -71,14 +69,10 @@ const details = {
   '/user USER_ID': 'Open the card of one person, authorized or not. Deleting removes the access and the private dialogue with its context, notes and tasks. The owner is changed only through /owner.',
   '/owner': 'Show the application owner of this bot. The owner also sees Transfer ownership: choose an already authorized person and confirm. The previous owner becomes admin, and only the new owner can give the ownership back. BotFather ownership is unchanged.',
   '/rules': 'Open the bot-wide AGENTS.md: size, date and the beginning of the text. Download sends the file. Replace asks for a reply with a UTF-8 document or text up to one message, shows the result and applies it after a confirmation. To use a wiki file, open it in /browse and press Use as rules; later file changes do not update the rules.',
-  '/bot list [RANGE]': 'List registered child bots ordered by numeric Telegram bot ID. RANGE defaults to 1-10; /bot is an alias. Entries show username, bot ID and application owner ID.',
-  '/bot add TOKEN [OWNER_ID]': 'Register an independent Telegram bot created through BotFather. The controller validates getMe, saves the token and starts its poller. Without OWNER_ID the command sender becomes application owner. Duplicate registrations and the master itself are rejected. The token-bearing message is deleted where possible.',
-  '/bot info @BotName': 'Show the registered child’s identity, numeric bot ID, application owner and chat/agent counts. Token values are never returned.',
-  '/bot owner @BotName': 'Show the child’s current application owner. This does not query or change BotFather ownership.',
-  '/bot owner set @BotName USER_ID': 'Assign an application owner, including a user not previously authorized for that child. The previous owner becomes admin. Other bot data remains; BotFather ownership is unchanged.',
-  '/bot delete @BotName': 'Show the bot’s identity and exact full deletion commands. This short form does not delete anything. Repeat its numeric Telegram BOT_ID to perform deletion.',
-  '/bot delete @BotName BOT_ID': 'Unregister the child and remove controller data, credentials, rules, histories, contexts, notes, schedules and temporary files. Permanent wiki/Git files remain. Does not delete the Telegram bot through BotFather.',
-  '/bot delete @BotName BOT_ID all': 'Unregister the child and delete all its local data, including the entire wiki/Git directory. The numeric BOT_ID must match. No additional confirmation is requested; BotFather registration remains.',
+  '/bot': 'Open the registered bots. Open a bot to see its owner, the state of its token, its chats and agents, to change the owner or to delete it. Deleting asks to keep or delete the files and then for the numeric bot ID.',
+  '/bot @BotName': 'Open the card of one bot. Assigning an owner accepts a person who is not authorized in that bot yet; the previous owner becomes admin. BotFather ownership is unchanged.',
+  '/bot add TOKEN [OWNER_ID]': 'Register a bot created in BotFather and start it. Without OWNER_ID you become its application owner. The message with the token is deleted; if Telegram refuses, the bot says so.',
+  '/bot token TOKEN': 'Replace the token of a registered bot, for example after revoking the old one in BotFather. The bot is recognized by the token itself; its data and settings stay, and no restart is needed. The message with the token is deleted.',
   '/widget': 'Open the widgets of this chat’s agent. Open a widget to see its state, owner, publications with links where a link exists, and technical details; delete one widget or all widgets of the chat after a confirmation. Other chats lists the chats that have widgets. Saved state is lost on deletion, buttons stop working and Telegram messages stay.',
   '/widget WIDGET_ID': 'Open the card of one widget of this bot, whichever chat owns it. Saved state and secrets are not shown.',
   '/ws': 'Open the WebSocket connections of this chat’s agent. Open a connection to see its server, state, traffic and unread queue; close or delete it after a confirmation. Other chats lists the chats that have connections. A closed connection keeps unread messages and files for one hour and counts toward the ten-connection limit. Full addresses are not shown because they may contain secrets.',
@@ -95,16 +89,10 @@ const details = {
   '/browse [PATH]': 'Open an interactive file browser at a file or folder; without PATH, at the root. Upload, download, copy, cut, rename, delete, edit short text files and create new ones. Cut stores a path; Move here moves it into the opened folder. Rename also accepts a path from the root. Edit, Rename and New file ask for a reply. Deleting and overwriting files ask for confirmation; copied folders merge. In a private chat the root also shows Git. One panel per person and bot; it expires after one idle hour. No model turn or enabled agent is required.',
 };
 
-// Expand forms with different effects instead of making users decode alternatives.
-const expansions = {
-  '/bot owner [set] @BotName [USER_ID]': ['/bot owner @BotName','/bot owner set @BotName USER_ID'],
-  '/bot delete @BotName [BOT_ID [all]]': ['/bot delete @BotName','/bot delete @BotName BOT_ID','/bot delete @BotName BOT_ID all'],
-};
-
 export function helpSections(options) {
   return Object.fromEntries(Object.entries(availableCommands(options)).map(([name, syntax])=>[name, {
     description:descriptions[name],
-    commands:syntax.split('\n').flatMap(s=>expansions[s]??[s]).map(s=>({syntax:s,description:details[s]})),
+    commands:syntax.split('\n').map(s=>({syntax:s,description:details[s]})),
   }]));
 }
 
@@ -129,7 +117,7 @@ export function helpMessages(sections, section) {
     for(const c of entry.commands)add(c.syntax+'\n'+c.description,c.syntax.length);
     if(section==='widget')add('React widget authoring guide: '+WIDGETS_DOC_URL);
   }else{
-    add('Spaces and newlines separate arguments. Telegram code or spoiler formatting keeps a phrase with spaces as one argument. A pre block keeps multiline text together, only for /mcp set. Literal Markdown fences are not pre formatting. Other styling is rejected.\nUppercase names are placeholders; brackets mark optional arguments, not literal characters.'+(sections.bot?' RANGE is a position (5) or inclusive range (11-20); default: 1-10.':''));
+    add('Spaces and newlines separate arguments. Telegram code or spoiler formatting keeps a phrase with spaces as one argument. A pre block keeps multiline text together, only for /mcp set. Literal Markdown fences are not pre formatting. Other styling is rejected.\nUppercase names are placeholders; brackets mark optional arguments, not literal characters.');
     for(const [name,entry] of Object.entries(sections)){
       const command='/help '+name;add(command+'\n'+entry.description,command.length);
     }

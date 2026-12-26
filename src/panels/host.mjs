@@ -14,7 +14,7 @@ const noop=()=>{};
 
 // `draw(s,button)` returns {rich,uploads?,meta?}; `act(s,entry,cb)` handles one press.
 // `authorize(s)` throws unless the user may still use the session.
-export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,name,again,authorize,draw,act,errorText,gate=(_bot,fn)=>fn(),onDispose=noop,observe=noop,retryRejected=()=>false}){
+export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,name,again,authorize,draw,act,errorText,gate=(_bot,fn)=>fn(),onDispose=noop,observe=noop,retryRejected=()=>false,selfId=botId=>db.getBot(botId)?.telegramId}){
   const sessions=new Map(),jobs=new Set();let closed=false;
   const key=(bot,user)=>`${bot}:${user}`;
   const track=promise=>{jobs.add(promise);promise.finally(()=>jobs.delete(promise)).catch(noop);return promise;};
@@ -22,7 +22,7 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
   function dispose(s){s.active=false;s.confirmation=null;onDispose(s);if(s.view)s.view.actions.clear();sessions.delete(key(s.botId,s.userId));}
   const sweep=()=>{for(const s of sessions.values())if(!s.busy&&now()-s.touched>=PANEL_TTL)dispose(s);};
   const timer=setInterval(sweep,60000);timer.unref?.();
-  const confirmed=(s,m,chatId,ephemeral)=>m&&positive(m.ephemeral_message_id??m.message_id)&&m.chat?.id===chatId&&m.from?.id===db.getBot(s.botId)?.telegramId&&(!ephemeral||m.receiver_user?.id===s.userId);
+  const confirmed=(s,m,chatId,ephemeral)=>m&&positive(m.ephemeral_message_id??m.message_id)&&m.chat?.id===chatId&&m.from?.id===selfId(s.botId)&&(!ephemeral||m.receiver_user?.id===s.userId);
   // `keep` is for a background redraw that only adds content: buttons the user already
   // sees stay valid, so a press made while the redraw arrives is not rejected.
   async function publish(s,{keep=false}={}){
@@ -73,7 +73,7 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
     catch(error){s.status=`Previous ${name.toLowerCase()} could not be deleted; its controls are inactive.`;onError(error);}
   }
   return {
-    assert,publish,track,sweep,
+    assert,publish,track,sweep,selfId,
     get:(botId,userId)=>sessions.get(key(botId,userId)),
     // `begin(s)` validates synchronously before the working view is replaced and returns
     // the function that applies the new state.
@@ -123,7 +123,7 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
       try{
         assert(s);if(s.unknown)throw new Error(`Last delivery was not confirmed. ${again}`);
         const view=s.view,entry=view?.actions.get(cb.data);
-        if(!entry||!sameAddress(view.address,cb.message)||cb.message.from?.id!==db.getBot(botId)?.telegramId)throw new Error(`This ${name.toLowerCase()} control is no longer active.`);
+        if(!entry||!sameAddress(view.address,cb.message)||cb.message.from?.id!==selfId(botId))throw new Error(`This ${name.toLowerCase()} control is no longer active.`);
         if(s.busy||s.handling)throw new Error(`${name} is busy.`);
         admission=Symbol();s.handling=admission;
         observe(s,view,cb.message);s.touched=now();await ack();assert(s);

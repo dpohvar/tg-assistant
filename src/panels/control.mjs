@@ -33,7 +33,7 @@ export function createControlPanel(deps){
   const needed=(s,screen)=>sections.screens[screen.name]?.role(s,screen)??(['agent','tasks','task'].includes(screen.name)?local(s,screen.chatId):'admin');
   const errorText=(_s,error)=>clip(error?.message??'Operation failed.',300);
   const host=createPanelHost({db,telegram,now,onError,prefix:'cp',name:'Panel',again:'Send the command again.',authorize:s=>allow(s,needed(s,s.screen)),draw,act,errorText,onDispose:s=>input.cancel(s)});
-  const input=createInputRequests({db,telegram,host,now,peers:deps.peers});
+  const input=createInputRequests({telegram,host,now,peers:deps.peers});
   const context={...deps,mcp:deps.mcp??createMcpActions(deps),now,onError,host,input,allow,holds,local,label,name,errorText,quick,effect,ask,each,summary,count,owners:createOwners({db,name})};
   const sections={screens:{},actions:{}};
   for(const section of [createChatSection,createPeopleSection,createRulesSection,createVaultSection,createMcpSection,createSocketSection,createWidgetSection].map(create=>create(context)))for(const part of ['screens','actions'])Object.assign(sections[part],section[part]);

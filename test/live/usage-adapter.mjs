@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {CodexAgent} from '../../src/codex/threads.mjs';
 import {createUsageStore} from '../../src/storage/usage.mjs';
-import {usageReport,parseUsageReport} from '../../src/commands/usage.mjs';
 const [configFile,root,mode='full']=process.argv.slice(2);assert(configFile&&root);
 const config={...JSON.parse(fs.readFileSync(configFile,'utf8')),dataDir:path.join(root,'control'),botsDir:path.join(root,'bots')};
 const db=openDatabase(path.join(config.dataDir,'db'));db.registerBot({botId:'probe',telegramId:42,username:'usage_probe_bot',ownerId:1});db.saveChat('probe',{id:1,type:'private',first_name:'Probe'});const scope=db.ensureAgent('probe',1),store=createUsageStore(db),agent=new CodexAgent({db,config});let images=0;
@@ -26,7 +25,7 @@ try{
  if(mode==='full'){await turn('Authorized isolated accounting test. Generate exactly one native image, a small orange circle on white. No Telegram publishing. Save_image in this probe is metadata-only; do not copy files yourself. Then finish internally.');assert.equal(images,1);assert.equal(store.list()[0].total.imageGenerations,1);assert(store.list()[0].total.imageBytes>0);}
  else {const s=agent.sessions.get(scope.agentId),done=s.rpc.waitFor(m=>m.method==='turn/completed'&&m.params?.threadId===s.threadId);await s.rpc.request('thread/compact/start',{threadId:s.threadId});await done;await turn('Authorized isolated accounting test after compaction. Reply internally COMPACT DONE. No tools or Telegram publishing.');assert(summary.at(-1).inputTokens>summary.at(-2).inputTokens);}
  const total=store.list()[0].total;
- const output=usageReport({db,args:['@usage_probe_bot','hours']});assert.equal(parseUsageReport(output.text).rows[0].total.inputTokens,total.inputTokens);
+ const window=createUsageStore(db).summary('24h').find(r=>r.username==='usage_probe_bot');assert.equal(window.counters.inputTokens,total.inputTokens);
  console.log(JSON.stringify({passed:true,realAdapter:true,rootAndChild:true,resume:true,imageSize:mode==='full',compaction:mode!=='full',reportRoundTrip:true,total}));
 }finally{
  clearTimeout(timeout);const childIds=db.sql.prepare('SELECT threadId FROM usage_threads WHERE threadId!=rootThreadId').all().map(r=>r.threadId);await agent.deleteSession(scope.agentId,db.agent('probe',1).threadId);

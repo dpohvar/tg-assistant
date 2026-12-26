@@ -91,6 +91,11 @@ test('a user who never opened the bot is not retried by other traffic',async t=>
   menus.start('b');await menus.idle();const count=telegram.calls.length;clock.now+=600_000;
   menus.observe('b',inPrivate(OWNER));await menus.idle();assert.equal(telegram.calls.length,count);
 });
+test('an unopened private chat is a normal state and is not reported; other refusals are',async t=>{
+  const {db,telegram,menus,errors}=setup(t);db.setRole('b',2,'user');db.setRole('b',3,'user');
+  telegram.before=({args})=>{if(args.scope.chat_id===2)throw apiError('Bad Request: chat not found');if(args.scope.chat_id===3)throw apiError('Forbidden');};
+  menus.start('b');await menus.idle();assert.equal(errors.length,1);
+});
 test('a group list is not sent again on every message',async t=>{
   const {telegram,menus,group}=setup(t);group();
   menus.start('b');await menus.idle();

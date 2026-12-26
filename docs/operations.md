@@ -77,7 +77,7 @@ Command menus are published automatically, without a configuration flag or agent
 
 ### Command menu synchronization
 
-Startup, bot registration, messages and role changes update [command menus](commands.md#command-menus) in the background. Polling and command handling do not wait for them. Requests of one bot run in sequence and respect Telegram's retry delay. A failure logs `command_menu_failed BOT_ID SCOPE CODE`, affects only that list, and is retried by a later message after ten minutes or by a restart.
+Startup, bot registration, messages and role changes update [command menus](commands.md#command-menus) in the background. Polling and command handling do not wait for them. Requests of one bot run in sequence and respect Telegram's retry delay. A failure logs `command_menu_failed BOT_ID SCOPE CODE`, affects only that list, and is retried by a later message after ten minutes or by a restart. A person who has a role but has never opened the bot has no chat to receive a list; this is not logged, and the list appears after their first message.
 
 To see which lists Telegram currently serves, run the read-only inspector with the service configuration, as the service user:
 

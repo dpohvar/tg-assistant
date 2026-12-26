@@ -36,15 +36,3 @@ export function pagination(parts) {
 export function commandError(section, message) {
   return `${message}\n/help${sections.includes(section) ? " " + section : ""}`;
 }
-export function range(value) {
-  if (!value) return [0, 10];
-  const m = /^(\d+)(?:-(\d+))?$/.exec(value);
-  if (
-    !m ||
-    Number(m[1]) < 1 ||
-    Number(m[2] ?? m[1]) < Number(m[1]) ||
-    !Number.isSafeInteger(Number(m[2] ?? m[1]))
-  )
-    throw new Error("Specify a position N or a range FROM-TO.");
-  return [Number(m[1]) - 1, Number(m[2] ?? m[1])];
-}

@@ -40,7 +40,7 @@ export function createCommandMenus({db,telegram,config={},now=Date.now,sleep=(ms
         // The user has not opened the bot yet. Their first message must succeed.
         const unopened=scope==='chat'&&/chat not found/i.test(error?.message??'');
         s.failed.set(key,{at:unopened?-Infinity:now(),unopened,retry:()=>enqueue(s,key,scope,run,{cooldown:true})});
-        report(s.botId,scope,error);
+        if(!unopened)report(s.botId,scope,error);
       }
     });
     s.tail=job;jobs.add(job);job.finally(()=>jobs.delete(job));

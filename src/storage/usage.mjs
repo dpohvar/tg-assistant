@@ -3,6 +3,14 @@ export const usageFields=[...tokenFields,'imageGenerations','imageBytes'];
 export const zeroUsage=()=>Object.fromEntries(usageFields.map(k=>[k,0]));
 export function usageSlots(now){const s=new Date(now).toISOString();return {total:'',year:s.slice(0,4),month:s.slice(0,7),day:s.slice(0,10),hour:s.slice(0,13)};}
 function cutoffs(now){const d=new Date(now),month=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-11,1));return {month:month.toISOString().slice(0,7),day:new Date(now-29*86400000).toISOString().slice(0,10),hour:new Date(now-23*3600000).toISOString().slice(0,13)};}
+// Windows shown to people. Each one is read from stored UTC buckets of one kind.
+const WINDOWS={'24h':{kind:'hour',list:'hours'},'7d':{kind:'day',list:'days',days:7},'30d':{kind:'day',list:'days'},'12m':{kind:'month',list:'months'},all:{kind:'total',list:'years'}};
+export const PERIODS=Object.keys(WINDOWS);
+function windowOf(period,now){
+ const w=Object.hasOwn(WINDOWS,period)?WINDOWS[period]:null;if(!w)throw new Error('Unknown usage period.');
+ return {...w,from:w.days?new Date(now-(w.days-1)*86400000).toISOString().slice(0,10):cutoffs(now)[w.kind]??''};
+}
+export function addUsage(total,row){for(const k of usageFields){total[k]+=row[k]??0;if(!Number.isSafeInteger(total[k]))throw new Error('Usage counter overflow');}return total;}
 function normalize(value){const row={};for(const k of tokenFields){const n=value[k]??(k==='cacheWriteInputTokens'?0:undefined);if(!Number.isSafeInteger(n)||n<0)throw new Error('Invalid usage counter');row[k]=n;}if(row.cachedInputTokens>row.inputTokens||row.reasoningOutputTokens>row.outputTokens)throw new Error('Invalid usage categories');return row;}
 export function createUsageStore(db){
  const sql=db.sql;
@@ -48,6 +56,13 @@ export function createUsageStore(db){
    const kind={hours:'hour',days:'day',months:'month',years:'year'}[option];if(!kind)throw new Error('Invalid usage period');const cut=cutoffs(now)[kind]??'';
    return sql.prepare('SELECT slot,counters FROM usage_buckets WHERE telegramId=? AND kind=? AND slot>=? ORDER BY slot DESC').all(id,kind,cut).map(r=>({...r,counters:JSON.parse(r.counters),inProgress:r.slot===usageSlots(now)[kind]}));
   },
+  // Every known bot with its counters inside one window, removed bots included.
+  summary(period,now=Date.now()){
+   const {kind,from}=windowOf(period,now),rows=sql.prepare('SELECT counters FROM usage_buckets WHERE telegramId=? AND kind=? AND slot>=?');
+   return this.list().map(({telegramId,username,removed,startedAt})=>({telegramId,username,removed,startedAt,counters:rows.all(telegramId,kind,from).reduce((sum,r)=>addUsage(sum,JSON.parse(r.counters)),zeroUsage())}));
+  },
+  // The same window of one bot, split into nonzero buckets, newest first.
+  history(id,period,now=Date.now()){const {list,kind,from}=windowOf(period,now);return this.periods(id,list,now).filter(r=>kind==='total'||r.slot>=from);},
   startedAt(){return Number(sql.prepare("SELECT value FROM controller_state WHERE key='usage_started_at'").get().value);},
   cleanup(now=Date.now()){
    trim(now);

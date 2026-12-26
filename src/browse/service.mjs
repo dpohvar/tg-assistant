@@ -26,7 +26,7 @@ export function createBrowse({db,config,telegram,fetchDocument,updateRules,git,p
       if(s.failedImages.size>=256)s.failedImages.delete(s.failedImages.values().next().value);
       s.failedImages.add(id);s.cache.delete(id);s.status='Image preview unavailable; the file can still be downloaded.';return true;
     }});
-  const {assert,publish,operation}=host,input=createInputRequests({db,telegram,host,now,peers});
+  const {assert,publish,operation}=host,input=createInputRequests({telegram,host,now,peers});
   const plural=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
   const hasGit=s=>Boolean(git)&&s.private;
   // The panel opens at once; Git answers later and only adds its lines.

@@ -64,3 +64,16 @@ test('image dedup records expire while a saved root keeps its durable baseline',
  usage.track('b',a.agentId,'r',{now:at});usage.tokens('r',tokens(100),at);usage.image('r','i','started',0,at);usage.image('r','i','completed',12,at);usage.cleanup(at+8*86400000);
  assert.equal(db.sql.prepare('SELECT count(*) n FROM usage_images').get().n,0);assert.equal(db.sql.prepare('SELECT count(*) n FROM usage_threads').get().n,1);assert.equal(usage.list()[0].total.imageBytes,12);
 });
+
+test('summary covers each window for all bots and history lists its buckets',t=>{
+ const db=openDatabase(':memory:');t.after(()=>db.close());const store=createUsageStore(db),now=Date.parse('2026-12-26T20:40:00Z'),day=86400000;
+ for(const [id,name] of [[42,'one'],[43,'two'],[44,'idle']])db.registerBot({botId:'b'+id,telegramId:id,username:name,ownerId:1});
+ store.track('b42','a','r',{now:now-40*day});store.track('b43','c','q',{now});let n=0;
+ for(const [ago,input] of [[40*day,1],[29*day,10],[6*day,100],[23*3600000,1000],[0,10000]]){n+=input;store.tokens('r',{inputTokens:n,cachedInputTokens:0,outputTokens:0,reasoningOutputTokens:0,totalTokens:n},now-ago);}
+ store.tokens('q',{inputTokens:5,cachedInputTokens:4,outputTokens:2,reasoningOutputTokens:1,totalTokens:7},now);
+ const input=period=>Object.fromEntries(store.summary(period,now).map(r=>[r.username,r.counters.inputTokens]));
+ assert.deepEqual(input('24h'),{one:11000,two:5,idle:0});assert.deepEqual(input('7d'),{one:11100,two:5,idle:0});assert.deepEqual(input('30d'),{one:11110,two:5,idle:0});assert.deepEqual(input('12m'),{one:11111,two:5,idle:0});assert.deepEqual(input('all'),{one:11111,two:5,idle:0});
+ assert.deepEqual(store.history(42,'7d',now).map(x=>[x.slot,x.inProgress]),[['2026-12-26',true],['2026-12-25',false],['2026-12-20',false]]);
+ assert.deepEqual(store.history(42,'24h',now).map(x=>x.slot),['2026-12-26T20','2026-12-25T21']);assert.equal(store.history(42,'all',now)[0].slot,'2026');
+ assert.throws(()=>store.summary('1y',now));
+});
