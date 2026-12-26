@@ -16,19 +16,18 @@ function availableCommands({ master = false, role, group = false }) {
   result.chat = '/chat';
   result.triggers = '/triggers';
   if (admin) {
-    result.widget='/widget list [RANGE]\n/widget list [RANGE] agent AGENT_ID\n/widget list [RANGE] in CHAT_ID\n/widget list [RANGE] all\n/widget show WIDGET_ID\n/widget delete WIDGET_ID\n/widget delete *\n/widget delete * agent AGENT_ID\n/widget delete * in CHAT_ID';
-    result.ws = "/ws list [AGENT_ID|in CHAT_ID]\n/ws close CONNECTION_ID\n/ws delete CONNECTION_ID";
+    result.widget='/widget\n/widget WIDGET_ID';
+    result.ws='/ws\n/ws CONNECTION_ID';
     result.agent += '\n/agent AGENT_ID';
     result.chat += '\n/chat CHAT_ID';
-    result.mcp="/mcp list\n/mcp show NAME\n/mcp set NAME PRE_CONFIG\n/mcp auth NAME\n/mcp logout NAME\n/mcp test NAME\n/mcp delete NAME";
-    result.vault = "/vault list\n/vault set NAME TOKEN\n/vault delete NAME";
+    result.mcp='/mcp\n/mcp NAME\n/mcp set NAME PRE_CONFIG\n/mcp auth NAME';
+    result.vault='/vault\n/vault NAME\n/vault set NAME VALUE';
     result.user = '/user\n/user USER_ID';
     result.owner = '/owner';
-    result.git =
-      "/git setup [BRANCH [REMOTE_URL [TOKEN]]]\n/git changes\n/git sync MESSAGE";
-    result.temp = "/temp status\n/temp cleanup";
+    result.git='/git\n/git setup BRANCH [URL [TOKEN]]';
+    result.temp='/temp';
     result.rules='/rules';
-    result.file='/browse [DIR]\n/ls [PATH]\n/cat PATH\n/download PATH\n/upload PATH\n/edit PATH PRE_BLOCK\n/mv FROM TO\n/rm PATH';
+    result.file='/browse [PATH]';
   }
   const sections = sectionsFor({ role, group });
   return Object.fromEntries(Object.entries(result).filter(([name]) => sections.has(name)));
@@ -56,15 +55,6 @@ const descriptions = {
 
 const details = {
   '/say MESSAGE':'Send free-form text and Telegram formatting to the current group agent. The controller prepares a private response that the agent may edit or delete; public output depends on your request. Does not enable an agent or start public listening. Private snapshots are retained for 30 days outside ordinary history. Direct messages are already private; /say is for groups.',
-  '/widget list [RANGE]':'List the current chat agent\'s widgets, oldest first, with IDs, status, description, publication address and pending events. The selector refers to the owner, not the publication chat.',
-  '/widget list [RANGE] agent AGENT_ID':'List widgets owned by the selected agent in this bot. Apply the owner filter before positional RANGE.',
-  '/widget list [RANGE] in CHAT_ID':'List widgets owned by this chat\'s agent; their messages may be published elsewhere.',
-  '/widget list [RANGE] all':'List all widgets of this bot, oldest first, with pagination. Does not expose other bots.',
-  '/widget show WIDGET_ID':'Show metadata, handler, topic, status, disable reason and queue counters. Saved state and secrets are not included.',
-  '/widget delete WIDGET_ID':'Remove one registration, state and queue. The Telegram message remains; callback buttons are disabled best effort. Notify the owner.',
-  '/widget delete *':'Delete every widget owned by the current chat agent. Preserve their Telegram messages and report partial failures.',
-  '/widget delete * agent AGENT_ID':'Delete all widgets owned by a selected agent of this bot. This is irreversible for saved state and queues.',
-  '/widget delete * in CHAT_ID':'Delete widgets owned by the selected chat agent, including publications in other chats. There is no bot-wide delete-all form.',
   '/usage': 'Show lifetime totals for each child bot, sorted by input tokens. Includes removed bots. Reply with this command to an intact usage report from the master to compare counters since its Telegram send time; comparisons sort by input-token increase. Exact image bytes in reports enable comparison without saved snapshots.',
   '/usage all': 'Show lifetime usage summed across all child bots, including removed ones. No period option is accepted. Total from is the service collection start. Reply /usage to this report for the combined increase.',
   '/usage @BOT': 'Show lifetime input/output tokens, native image generation starts and generated file bytes for one bot. Total from is its collection start, not registration history before this feature. This bot is resolved by username; reports include the stable Telegram ID.',
@@ -76,38 +66,11 @@ const details = {
   '/chat': 'Open an interactive card of this chat: type, username, agent state, the rights of the bot and the number of triggers, with buttons to its agent, tasks and triggers. In a group, Leave makes the bot leave after a confirmation and deletes the chat’s history, context, notes, queue and tasks; shared files remain. Admins reach every connected chat and channel through All chats.',
   '/chat CHAT_ID': 'Open the same card for another connected chat. Requires admin or owner. IDs of other people’s private chats are never shown.',
   '/triggers': 'Open the trigger phrases of this group. Add asks for a reply with new phrases, one per line; delete phrases one by one or all at once. Up to 200 phrases, each 2-50 characters. Matching ignores case and requires no letter immediately on either side. Mentions and replies always work and do not depend on this list.',
-  '/ws list [AGENT_ID|in CHAT_ID]': 'List the current or selected agent’s connections with ID, description/origin, opened time, sent/received bytes and unread queue count/bytes. URLs containing secrets are not shown. Closed records remain listed and count toward the ten-connection limit.',
-  '/ws close CONNECTION_ID': 'Close the connection and notify its agent. The unread queue and binary files remain available. One hour after closure, the record, queue and connection’s binary directory are deleted. Move needed files elsewhere before expiry.',
-  '/ws delete CONNECTION_ID': 'Close the connection, discard its unread queue and immediately delete its binary directory and record, freeing a connection slot. The agent is notified. Move needed binary files elsewhere before deletion.',
-  '/mcp list': 'List configured HTTP MCP servers with current connection status: connected, disabled, authorization required, or unavailable. Enabled entries are checked without model turns or application tool calls. Connected does not guarantee permission for every tool. Credentials stay hidden. /mcp is an alias. Settings belong to this bot, not all bots on the server.',
-  '/mcp show NAME': 'Show one server’s configuration with sensitive URL/header values hidden. Use this to check settings before replacing them.',
-  '/mcp set NAME PRE_CONFIG': 'Create or replace one HTTP MCP server using one Telegram pre block of JSON or native-style TOML configuration. Supply url (or serverUrl), optional http_headers and oauth settings. OAuth accepts client_id/clientId and client_secret/clientSecret; no stdio or vault references. Replacing an entry cancels pending login and removes its local OAuth credentials. The command message is deleted where possible. Agent configuration refresh waits for active work.',
   '/mcp auth NAME': 'Start OAuth login for a configured connection. One external account is shared by all agents of this bot for this connection. Open the supplied link, approve access, then copy the entire callback URL from the address bar even if the page fails to load. Send that URL as a reply to your own unedited /mcp auth NAME command within ten minutes. The callback is deleted where possible and never sent to the agent. A new login replaces the pending attempt; it does not remove an existing account until a successful login replaces it.',
-  '/mcp logout NAME': 'Cancel pending login and remove this connection’s locally stored OAuth credentials. Other bot connections remain authorized. Agents reload after their current work without losing context. This does not necessarily revoke access at the external service, and static authorization headers are not removed.',
-  '/mcp test NAME': 'Test a configured server using the native Codex MCP connection. This checks connectivity/tool discovery without asking the model to execute a task. It does not make arbitrary tool calls.',
-  '/mcp delete NAME': 'Cancel pending login, remove local OAuth credentials and delete this server’s configuration. Agents refresh their available MCP tools after active work finishes; conversation context is retained. This does not necessarily revoke the account grant at the external service.',
-  '/vault list': 'List secret names only; /vault is an alias. Existing values cannot be read through a Telegram command.',
-  '/vault set NAME TOKEN': 'Create or replace a secret used by this bot’s agents. Put tokens containing spaces in code or spoiler. Deletion of the command message is attempted even on failure; client copies cannot be erased. Never paste a token into ordinary agent conversation.',
-  '/vault delete NAME': 'Delete the named secret. Future vault_get calls can no longer retrieve it. Does not revoke the token at its external provider.',
   '/user': 'Open the list of authorized people with their roles. Open a person to change the role or delete the access after a confirmation. Add gives access to a new person: choose them with the Telegram picker or reply with a numeric user ID. Admins manage only users and managers; the owner also manages admins.',
   '/user USER_ID': 'Open the card of one person, authorized or not. Deleting removes the access and the private dialogue with its context, notes and tasks. The owner is changed only through /owner.',
   '/owner': 'Show the application owner of this bot. The owner also sees Transfer ownership: choose an already authorized person and confirm. The previous owner becomes admin, and only the new owner can give the ownership back. BotFather ownership is unchanged.',
   '/rules': 'Open the bot-wide AGENTS.md: size, date and the beginning of the text. Download sends the file. Replace asks for a reply with a UTF-8 document or text up to one message, shows the result and applies it after a confirmation. To use a wiki file, open it in /browse and press Use as rules; later file changes do not update the rules.',
-  '/git setup [BRANCH [REMOTE_URL [TOKEN]]]': 'With no arguments, show branch, HTTPS remote and token presence, never token value. With BRANCH, clone the selected remote branch and replace local wiki/Git, discarding changes, ignored files and unpushed commits; .temp remains. Omitted remote/token reuse stored values; first setup needs a remote. Clone failure preserves current files. Token-bearing commands are deleted where possible.',
-  '/git setup': 'Show the current branch, HTTPS remote and whether a token is configured, never the token value. Does not synchronize, replace files or change Git settings.',
-  '/git setup BRANCH [REMOTE_URL [TOKEN]]': 'Clone the selected remote branch and replace local wiki/Git, discarding changes, ignored files and unpushed commits; .temp remains. Omitted remote/token reuse stored values; first setup needs a remote. Clone failure preserves current files. Token-bearing commands are deleted where possible.',
-  '/git changes': 'Show staged, unstaged and untracked files plus commits not yet pushed to the configured remote branch. Does not fetch. Returns an error if Git is not configured.',
-  '/git sync MESSAGE': 'Stage all changes including deletions, commit if needed, then push. Supply ordinary words or one multiline pre block as the commit message. Push still runs if no commit is needed. Does not fetch/pull; push conflicts require manual resolution.',
-  '/browse [DIR]': 'Open an interactive rich file browser; missing directories open the root. One session per user/bot replaces its previous message and retains clipboard/cache for one idle hour. Inspect file size, modification time, text up to 2048 bytes/50 lines and image previews. Upload targets the selected file or folder. Download embeds a fresh file or ZIP. Delete and overwrites require confirmation; directory copies merge. Copy stores a path; Paste reads current contents. No model turn or enabled agent is required. Group responses retain command visibility.',
-  '/ls [PATH]': 'List a directory’s entries. Without PATH, list the bot root. Use code or spoiler for a path containing spaces. Service directories may appear but protected paths cannot be manipulated.',
-  '/cat PATH': 'Send the UTF-8 file contents as a pre block with its name. Content is truncated after 3,000 characters; use /download for the complete file.',
-  '/download PATH': 'Send an existing local file as a Telegram document. This command differs from the agent’s download tool, which retrieves Telegram files.',
-  '/upload PATH': 'Save a document at PATH in private or a group. Reply with this command to your own unedited document, or attach it to the bot invitation. Invitations last one hour, are lost on restart and close after success; failed transfers allow retry. Ordinary replies to your own unedited command remain supported. Paths with spaces need code/spoiler formatting.',
-  '/edit PATH PRE_BLOCK': 'Write exactly the pre-block contents to PATH, replacing an existing file. The path is one argument; code/spoiler preserves spaces. Supply actual Telegram pre formatting rather than literal Markdown fence characters.',
-  '/mv FROM TO': 'Move a file or directory from FROM to TO inside the bot directory. Each path is one argument; use code/spoiler for spaces. Protected paths and symlinks are rejected.',
-  '/rm PATH': 'Delete a file or entire directory recursively, without confirmation. This is permanent local deletion; Git recovery is possible only for previously committed content. Protected service paths are rejected.',
-  '/temp status': 'Show temporary file totals and bytes, including expired totals. /temp is an alias. Files become eligible for cleanup after 24 hours based on mtime.',
-  '/temp cleanup': 'Delete only expired .temp files and report removed file/byte counts and failures. Fresh files remain. If deletion fails, remove reported files manually or correct server filesystem permissions.',
   '/bot list [RANGE]': 'List registered child bots ordered by numeric Telegram bot ID. RANGE defaults to 1-10; /bot is an alias. Entries show username, bot ID and application owner ID.',
   '/bot add TOKEN [OWNER_ID]': 'Register an independent Telegram bot created through BotFather. The controller validates getMe, saves the token and starts its poller. Without OWNER_ID the command sender becomes application owner. Duplicate registrations and the master itself are rejected. The token-bearing message is deleted where possible.',
   '/bot info @BotName': 'Show the registered child’s identity, numeric bot ID, application owner and chat/agent counts. Token values are never returned.',
@@ -116,13 +79,26 @@ const details = {
   '/bot delete @BotName': 'Show the bot’s identity and exact full deletion commands. This short form does not delete anything. Repeat its numeric Telegram BOT_ID to perform deletion.',
   '/bot delete @BotName BOT_ID': 'Unregister the child and remove controller data, credentials, rules, histories, contexts, notes, schedules and temporary files. Permanent wiki/Git files remain. Does not delete the Telegram bot through BotFather.',
   '/bot delete @BotName BOT_ID all': 'Unregister the child and delete all its local data, including the entire wiki/Git directory. The numeric BOT_ID must match. No additional confirmation is requested; BotFather registration remains.',
+  '/widget': 'Open the widgets of this chat’s agent. Open a widget to see its state, owner, publications with links where a link exists, and technical details; delete one widget or all widgets of the chat after a confirmation. Other chats lists the chats that have widgets. Saved state is lost on deletion, buttons stop working and Telegram messages stay.',
+  '/widget WIDGET_ID': 'Open the card of one widget of this bot, whichever chat owns it. Saved state and secrets are not shown.',
+  '/ws': 'Open the WebSocket connections of this chat’s agent. Open a connection to see its server, state, traffic and unread queue; close or delete it after a confirmation. Other chats lists the chats that have connections. A closed connection keeps unread messages and files for one hour and counts toward the ten-connection limit. Full addresses are not shown because they may contain secrets.',
+  '/ws CONNECTION_ID': 'Open the card of one connection of this bot, whichever chat owns it. The ID is shown at the bottom of the card.',
+  '/mcp': 'Open the configured HTTP MCP servers. States arrive one by one: connected, disabled, authorization required or unavailable. Checking needs no model turn and calls no application tool. Open a server to see its tools and its settings with hidden secret values, to log out or to delete it; both ask for confirmation. Settings belong to this bot, not to all bots on the server.',
+  '/mcp NAME': 'Open the card of one server. Log out removes its local OAuth credentials; Delete also removes its settings. Access granted at the external service may stay, and static authorization headers are not affected by Log out.',
+  '/mcp set NAME PRE_CONFIG': 'Save one HTTP MCP server from one Telegram pre block of JSON or native-style TOML. A new name is saved at once; an existing one asks for confirmation. Supply url (or serverUrl), optional http_headers and oauth settings. OAuth accepts client_id/clientId and client_secret/clientSecret; no stdio or vault references. Replacing an entry cancels pending login and removes its local OAuth credentials. The command message is deleted before the panel opens. Agents apply the settings after active work.',
+  '/vault': 'Open the names of the saved secrets. Values are never shown. Open a secret to delete it after a confirmation. Deleting does not revoke the token at its external provider.',
+  '/vault NAME': 'Open the card of one secret to delete it or to see the command that replaces its value.',
+  '/vault set NAME VALUE': 'Save a secret used by this bot’s agents. A new name is saved at once; an existing one asks for confirmation. Put a value containing spaces in code or spoiler. The command message is deleted before the panel opens; if Telegram refuses, the bot says so and you should delete it yourself. Never paste a token into ordinary agent conversation.',
+  '/git': 'Open the Git screen of /browse: branch, remote, whether a token is saved, changed files and unpushed commits. Sync asks for a commit message by reply, commits every change and pushes; with no changes it pushes ready commits at once. It never fetches or pulls, so push conflicts require manual resolution.',
+  '/git setup BRANCH [URL [TOKEN]]': 'Connect or change the repository. The panel names what will be lost and waits for Confirm. Then the selected branch replaces all files of this bot, including ignored files, changes and unpushed commits; .temp stays, and the contexts of all agents are reset. An omitted URL or TOKEN keeps the saved one; the first setup needs a URL. A failed clone keeps the current files. The command message is deleted before the panel opens because it may contain a token.',
+  '/temp': 'Open the .temp folder in /browse with its totals. Clean up old files deletes only files older than 24 hours by modification time and reports the count, size and failures. Fresh files stay.',
+  '/browse [PATH]': 'Open an interactive file browser at a file or folder; without PATH, at the root. Upload, download, copy, cut, rename, delete, edit short text files and create new ones. Cut stores a path; Move here moves it into the opened folder. Rename also accepts a path from the root. Edit, Rename and New file ask for a reply. Deleting and overwriting files ask for confirmation; copied folders merge. In a private chat the root also shows Git. One panel per person and bot; it expires after one idle hour. No model turn or enabled agent is required.',
 };
 
 // Expand forms with different effects instead of making users decode alternatives.
 const expansions = {
   '/bot owner [set] @BotName [USER_ID]': ['/bot owner @BotName','/bot owner set @BotName USER_ID'],
   '/bot delete @BotName [BOT_ID [all]]': ['/bot delete @BotName','/bot delete @BotName BOT_ID','/bot delete @BotName BOT_ID all'],
-  '/git setup [BRANCH [REMOTE_URL [TOKEN]]]': ['/git setup','/git setup BRANCH [REMOTE_URL [TOKEN]]'],
 };
 
 export function helpSections(options) {
@@ -153,7 +129,7 @@ export function helpMessages(sections, section) {
     for(const c of entry.commands)add(c.syntax+'\n'+c.description,c.syntax.length);
     if(section==='widget')add('React widget authoring guide: '+WIDGETS_DOC_URL);
   }else{
-    add('Spaces and newlines separate arguments. Telegram code or spoiler formatting keeps a phrase with spaces as one argument. A pre block keeps multiline text together, only where supported: /edit, /git sync and /mcp set. Literal Markdown fences are not pre formatting. Other styling is rejected.\nUppercase names are placeholders; brackets mark optional arguments, not literal characters. RANGE is a position (5) or inclusive range (11-20); default: 1-10.');
+    add('Spaces and newlines separate arguments. Telegram code or spoiler formatting keeps a phrase with spaces as one argument. A pre block keeps multiline text together, only for /mcp set. Literal Markdown fences are not pre formatting. Other styling is rejected.\nUppercase names are placeholders; brackets mark optional arguments, not literal characters.'+(sections.bot?' RANGE is a position (5) or inclusive range (11-20); default: 1-10.':''));
     for(const [name,entry] of Object.entries(sections)){
       const command='/help '+name;add(command+'\n'+entry.description,command.length);
     }

@@ -85,3 +85,10 @@ test('a hidden answer without a quote is accepted only when one request is open'
   await f.answer('b.txt',{chat:GROUP,reply_to_message:rename});assert.equal(fs.existsSync(path.join(wiki,'b.txt')),true);
   await f.answer('good assistant',{chat:GROUP,reply_to_message:undefined});assert.deepEqual(JSON.parse(f.db.getChat('b',GROUP).triggers),['good assistant']);
 });
+
+test('an upload invitation accepts only its own user, chat and unedited messages',async t=>{
+  const f=await fixture(t);await open(f,'wiki');await f.click('Upload');const invitation=f.calls.findLast(c=>c.method==='sendMessage').response;
+  const upload=(quote={},extra={})=>f.service.receive('b',{...f.message(),document:{file_id:'d',file_name:'up.txt',file_size:3},reply_to_message:{...structuredClone(invitation),...quote},...extra});
+  for(const [quote,extra] of [[{edit_date:5}],[{},{edit_date:5}],[{},{from:{id:9}}],[{},{chat:{id:77,type:'private'}}],[{date:999}],[{from:{id:7}}]]){await upload(quote,extra);await f.service.idle();assert.equal(f.exists('wiki/up.txt'),false);}
+  await upload();await f.service.idle();assert.equal(f.read('wiki/up.txt'),'uploaded');
+});

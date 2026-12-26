@@ -28,7 +28,7 @@ for(const ephemeral of [false,true])test(`controller routes ${ephemeral?'ephemer
     const button=find(message.rich_message,label);assert(button,`button ${label}`);await controller.receive('b',{callback_query:{id:'cb-'+(++next),from:{id:2},message:structuredClone(message),data:button.callback_data}});
   }
   assert(message.rich_message.blocks.some(b=>b.type==='document'));assert.equal(agentRuns,0);assert.equal(db.agent('b',chat.id),null);
-  await controller.receive('b',{message:input('/ls wiki')});assert.equal(calls.findLast(c=>c.method==='sendMessage').args.text,'a.txt');
+  await controller.receive('b',{message:input('/ls wiki')});assert.match(JSON.stringify(message.rich_message),/a\.txt.*replaced by \/browse/);
   assert.equal(errors.length,0);
   if(ephemeral){for(const call of calls.filter(c=>c.method==='sendRichMessage'))assert.equal(call.args.ephemeral_message_parameters.receiver_user_id,2);assert(calls.some(c=>c.method==='editEphemeralMessageText'));}
 });
@@ -36,6 +36,6 @@ for(const ephemeral of [false,true])test(`controller routes ${ephemeral?'ephemer
 test('browse is registered as ephemeral and help is available only to administrators',async()=>{
   const {helpSections,resolveHelpSection}=await import('../../src/commands/help.mjs');
   const owner=helpSections({role:'owner',group:true}),user=helpSections({role:'user',group:true});
-  assert(owner.file.commands.some(c=>c.syntax==='/browse [DIR]'));assert.equal(user.file,undefined);assert.equal(resolveHelpSection(owner,'browse'),'file');
+  assert(owner.file.commands.some(c=>c.syntax==='/browse [PATH]'));assert.equal(user.file,undefined);assert.equal(resolveHelpSection(owner,'browse'),'file');
   assert.equal(menuFor({role:'owner',group:true}).find(c=>c.command==='browse')?.is_ephemeral,true);
 });

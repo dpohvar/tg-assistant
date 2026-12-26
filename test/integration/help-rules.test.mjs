@@ -21,20 +21,20 @@ function fixture(t) {
   const send=(text,extra={})=>router.handle('b',{message_id:8,from:{id:1},chat:{id:1,type:'private'},text,...extra});
   return {router,send,calls,writes};
 }
-test('group admin help exposes the complete file and rules sections',()=>{
+test('group admin help exposes the file and rules sections',()=>{
   const sections=helpSections({role:'admin',group:true});
-  assert.deepEqual(sections.file.commands.map(c=>c.syntax),['/browse [DIR]','/ls [PATH]','/cat PATH','/download PATH','/upload PATH','/edit PATH PRE_BLOCK','/mv FROM TO','/rm PATH']);
+  assert.deepEqual(sections.file.commands.map(c=>c.syntax),['/browse [PATH]']);
   assert.deepEqual(sections.rules.commands.map(c=>c.syntax),['/rules']);
   assert.equal(helpSections({role:'manager',group:true}).file,undefined);
 });
 
 test('help command names resolve to their complete available section without duplicate index entries',async t=>{
   const f=fixture(t);await f.send('/help file');const expected=f.calls.map(c=>({text:c.text,entities:c.entities}));
-  for(const command of ['ls','cat','download','upload','edit','mv','rm']){
+  for(const command of ['browse']){
     f.calls.length=0;await f.send('/help '+command);assert.deepEqual(f.calls.map(c=>({text:c.text,entities:c.entities})),expected,command);
   }
   f.calls.length=0;await f.send('/help');const index=f.calls.map(c=>c.text).join('\n');
-  assert.match(index,/\/help file/);assert.doesNotMatch(index,/\/help ls/);
+  assert.match(index,/\/help file/);assert.doesNotMatch(index,/\/help browse/);
 });
 
 test('help aliases only resolve available commands and reject unavailable or inherited names',async t=>{

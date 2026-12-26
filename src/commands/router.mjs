@@ -1,58 +1,45 @@
 import {topicIdOf} from '../telegram/topics.mjs';
 import {createCommandReply,isEphemeral} from './replies.mjs';
-import {createUploadInvitations} from './uploads.mjs';
 import {usageReport} from './usage.mjs';
-import {handleMcpCommand} from './mcp.mjs';
+import {connectionSections,handleConnections} from './connections.mjs';
+import {fileSections,handleFiles} from './files.mjs';
+import {handleOwned,ownedSections} from './owned.mjs';
 import {isMcpAuthReply,handleMcpAuthReply} from './mcp-auth-reply.mjs';
 import {createBotAddressMatcher} from '../telegram/bot-profile.mjs';
-import {handleWebSocketCommand} from './websocket.mjs';
-import {handleWidgetCommand} from './widget.mjs';
-import {createVault} from '../storage/vault.mjs';
 import { panelSections, handlePanelSection } from "./sections.mjs";
 import { handleTask } from "./task.mjs";
 import { handleAgent } from "./agent.mjs";
-import fs from "node:fs";
-import path from "node:path";
 import {
   parseArguments,
   syntaxError,
   validateArguments,
 } from "./arguments.mjs";
-import { parseTarget, pagination, commandError } from "./contract.mjs";
+import { commandError, range } from "./contract.mjs";
 import { helpSections, helpMessages, resolveHelpSection } from "./help.mjs";
 import { createAccess } from "../access/scope.mjs";
-import { createAdministrativeCommands, range } from "./administrative.mjs";
-import { cleanTemp } from "../files/cleanup.mjs";
 export { range };
-const fileNames = ["ls", "cat", "download", "upload", "rm", "mv", "edit"];
 export function createCommands(deps) {
-  const uploads=createUploadInvitations({db:deps.db,now:deps.clock??Date.now});
   const active=new Map();
-  return {close(botId){uploads.clear(botId);for(const [response,id] of active)if(botId===undefined||id===botId)response.close();},async handle(botId,m){
+  return {close(botId){for(const [response,id] of active)if(botId===undefined||id===botId)response.close();},async handle(botId,m){
     if(await deps.panels?.receive?.(botId,m)||await deps.browse?.receive(botId,m))return true;
-    const lease=uploads.acquire(botId,m);
     const match=/^\/([a-z_]+)(?:@([\w]+))?(?:\s|$)/i.exec(m.text??'');
     const isBotAddress=createBotAddressMatcher({db:deps.db,telegram:deps.telegram,botId});
     if(match?.[2]&&!await isBotAddress(match[2]))return false;
-    if(isEphemeral(m)&&(!lease&&!match||m.edit_date!==undefined||m.sender_chat))return false;
+    if(isEphemeral(m)&&(!match||m.edit_date!==undefined||m.sender_chat))return false;
     if(match?.[1].toLowerCase()==='say'&&deps.say)return deps.say(botId,m);
     const response=createCommandReply({telegram:deps.telegram,botId,message:m,now:deps.clock??Date.now});
     active.set(response,botId);
-    const scoped={...deps,telegram:response.telegram,isBotAddress,detachStatus:text=>response.detachStatus(text),uploadSucceeded:()=>lease?.succeed?.(),inviteUpload:async({name,args,message})=>{
-      const text=`Attach a document as a reply to THIS message to upload to ${args[0].value}.`;
-      const sent=await response.invite({text});uploads.register(botId,message,sent,{name,args});
-    }};
+    const scoped={...deps,telegram:response.telegram,isBotAddress,detachStatus:text=>response.detachStatus(text)};
     try{
-      const invitation=!lease&&!m.document&&!m.reply_to_message?.document&&/^\/upload(?:@[\w]+)?(?:\s|$)/i.test(m.text??'');
-      await response.start({processing:!invitation&&!/^\/(?:browse|agent|task|chat|triggers|user|owner|rules)(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')});
-      if(lease?.busy){await response.telegram.call(botId,'sendMessage',{chat_id:m.chat.id,text:'An upload for this invitation is already in progress.',reply_parameters:{message_id:m.message_id}});return true;}
-      const input=lease?{...m,...lease.entry.command,reply_to_message:undefined}:m;
-      return await createCommandRouter(scoped).handle(botId,input);
+      // Panels answer at once and by themselves.
+      const panel=!match||[...fileSections,...connectionSections,...ownedSections,...panelSections,'agent','task'].includes(match[1].toLowerCase());
+      await response.start({processing:!panel});
+      return await createCommandRouter(scoped).handle(botId,m);
     }catch(error){
       if(!error.commandReplyFailed)throw error;
       try{deps.onError?.(error);}catch{}
       return true;
-    }finally{lease?.release?.();await response.finish();active.delete(response);}
+    }finally{await response.finish();active.delete(response);}
   }};
 }
 function createCommandRouter(deps) {
@@ -62,8 +49,7 @@ function createCommandRouter(deps) {
     config = {},
     scheduler,
   } = deps;
-  const legacy = createAdministrativeCommands(deps),
-    access = createAccess(db);
+  const access = createAccess(db);
   return {
     async handle(botId, m) {
       if(isMcpAuthReply(m,deps.mcpOAuth,botId))return handleMcpAuthReply({botId,message:m,db,telegram,mcpOAuth:deps.mcpOAuth,isBotAddress:deps.isBotAddress});
@@ -105,7 +91,7 @@ function createCommandRouter(deps) {
             chat_id: m.chat.id,
             ...payload,
             ...(topicIdOf(m)>1?{message_thread_id:topicIdOf(m)}:{}),
-            reply_parameters: { message_id: m.message_id },
+            reply_parameters: { message_id: m.message_id, ...(sensitive ? { allow_sending_without_reply: true } : {}) },
           });
           return;
         }
@@ -117,7 +103,7 @@ function createCommandRouter(deps) {
             chat_id: m.chat.id,
             text: text.slice(0, n),
             ...(topicIdOf(m)>1?{message_thread_id:topicIdOf(m)}:{}),
-            reply_parameters: { message_id: m.message_id },
+            reply_parameters: { message_id: m.message_id, ...(sensitive ? { allow_sending_without_reply: true } : {}) },
           });
           text = text.slice(n);
         }
@@ -158,15 +144,7 @@ function createCommandRouter(deps) {
         if (!chat) throw syntaxError("Chat or agent not found.");
         return { chat, a: db.agent(botId, chatId) };
       };
-      const page = (values, r, render = (x) => x) => {
-        const [a, b] = range(r),
-          items = values.slice(a, b);
-        return items.length
-          ? `${a + 1}-${a + items.length} / ${values.length}\n` +
-              items.map(render).join("\n")
-          : "No records";
-      };
-      let sensitive = (section === "mcp" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) || (section === "vault" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) ||
+      let dropped = false, sensitive = (section === "mcp" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) || (section === "vault" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) ||
         (section === "bot" &&
           /^\s*add(?:\s|$)/.test(
             source.text.slice(match[0].trimEnd().length),
@@ -192,20 +170,11 @@ function createCommandRouter(deps) {
           !(section === "git" && parts[0] === "sync")
         )
           throw syntaxError("Pre blocks are not accepted here.");
-        if(section==='browse'){requireAdmin();if(botId==='master'||!deps.browse)throw syntaxError('Browse is available only for child bots.');validateArguments('browse',parsed);await deps.browse.open(botId,m,parts[0]??'.');return true;}
-        if (section === "mcp") { requireAdmin(); if(botId === "master" || m.chat.type !== "private") throw syntaxError("MCP settings are available only in private chats with a child bot."); await handleMcpCommand({botId,parsed,send,db,requestMcpRefresh:deps.requestMcpRefresh,testMcp:deps.testMcp,mcpOAuth:deps.mcpOAuth,message:m}); return true; }
-        if (section === "ws") { requireAdmin(); if(botId === "master") throw syntaxError("WebSockets are available only for child bots."); await handleWebSocketCommand({botId,message:m,parts,manager:deps.websockets,target,send}); return true; }
-        if(section==='widget'){requireAdmin();if(botId==='master')throw syntaxError('Widgets are available only for child bots.');await handleWidgetCommand({botId,message:m,parts,db,manager:deps.widgets,send});return true;}
-        if (section === "vault") {
-          if (botId === "master" || group || m.chat.type !== "private") throw syntaxError("Vault commands are available only in private chats with a child bot.");
-          requireAdmin();
-          const vault=createVault(db), action=parts[0] ?? 'list';
-          if(action==='list' && parts.length<=1) await send(vault.list(botId).join('\n') || 'No secrets');
-          else if(action==='set' && parts.length===3) {vault.set(botId,parts[1],parts[2]);await send('Secret saved');}
-          else if(action==='delete' && parts.length===2) await send(vault.delete(botId,parts[1])?'Secret deleted':'Secret not found');
-          else throw syntaxError('Invalid vault arguments.');
-          return true;
-        }
+        // Deletes the command message now; false means Telegram refused.
+        const drop=async()=>{dropped=true;try{await telegram.call(botId,'deleteMessage',{chat_id:m.chat.id,message_id:m.message_id});return true;}catch{return false;}};
+        if(fileSections.has(section))return await handleFiles({section,parts,botId,m,group,requireAdmin,browse:deps.browse,drop});
+        if(connectionSections.has(section))return await handleConnections({section,parsed,botId,m,group,requireAdmin,panels:deps.panels,mcp:deps.mcp,mcpOAuth:deps.mcpOAuth,db,send,drop});
+        if(ownedSections.has(section))return await handleOwned({section,parts,botId,m,requireAdmin,target,panels:deps.panels,db,websockets:deps.websockets,widgets:deps.widgets});
         if (section === "start" && botId !== "master" && m.chat.type === "private") {
           if (parts.length > 1 || (parts.length === 1 && parts[0] !== "inline"))
             throw syntaxError("Use /start or /start inline.");
@@ -302,77 +271,7 @@ function createCommandRouter(deps) {
           return await handleTask({parts,db,botId,m,target,scheduler,panels:deps.panels});
         if (panelSections.has(section))
           return await handlePanelSection({section,parts,botId,m,group,requireAdmin,target,panels:deps.panels});
-        if (section === "temp") {
-          requireAdmin();
-          if (
-            group ||
-            parts.length > 1 ||
-            (parts[0] && !["status", "cleanup"].includes(parts[0]))
-          )
-            throw syntaxError("Use /temp status or /temp cleanup in private.");
-          const root = path.join(config.botsDir, botId),
-            stats = () => {
-              const r = { files: 0, bytes: 0, expired: 0, expiredBytes: 0 };
-              const walk = (p) => {
-                if (!fs.existsSync(p)) return;
-                const st = fs.lstatSync(p);
-                if (st.isSymbolicLink()) return;
-                if (st.isDirectory()) {
-                  for (const n of fs.readdirSync(p)) walk(path.join(p, n));
-                } else {
-                  r.files++;
-                  r.bytes += st.size;
-                  if (st.mtimeMs < Date.now() - 86400000) {
-                    r.expired++;
-                    r.expiredBytes += st.size;
-                  }
-                }
-              };
-              walk(path.join(root, ".temp"));
-              return r;
-            };
-          const before = stats();
-          if (parts[0] === "cleanup") {
-            const errors = cleanTemp(root),
-              after = stats();
-            await send(
-              `Deleted: ${before.files - after.files} files, ${before.bytes - after.bytes} bytes.\nErrors: ${errors.length}` +
-                (errors.length ? "\n" + errors.join("\n").slice(0, 3000) : ""),
-            );
-          } else
-            await send(
-              `Total: ${before.files} files, ${before.bytes} bytes.\nExpired: ${before.expired} files, ${before.expiredBytes} bytes.`,
-            );
-          return true;
-        }
-        let name = section,
-          args = parsed;
-        if (section === "git") {
-          const action = parts[0];
-          if (!["setup", "changes", "sync"].includes(action))
-            throw syntaxError("Unknown git action.");
-          name = "git_" + action;
-          args = parsed.slice(1);
-        } else if (!fileNames.includes(section))
-          throw syntaxError("Unknown command.");
-        validateArguments(name, args);
-        const synthetic =
-          "/" +
-          name +
-          (args.length ? " " + args.map((a) => a.value).join(" ") : "");
-        let offset = name.length + 2;
-        const entities = [];
-        for (const a of args) {
-          if (["code", "pre"].includes(a.type))
-            entities.push({ type: a.type, offset, length: a.value.length });
-          offset += a.value.length + 1;
-        }
-        const convert = (x) => ({ ...x, text: synthetic, entities });
-        const adapted = quoted
-          ? { ...m, reply_to_message: convert(source) }
-          : convert(m);
-        await legacy.handle(botId, adapted);
-        return true;
+        throw syntaxError("Unknown command.");
       } catch (e) {
         if(e.commandReplyFailed)throw e;
         await send(
@@ -383,7 +282,7 @@ function createCommandRouter(deps) {
         );
         return true;
       } finally {
-        if (sensitive)
+        if (sensitive && !dropped)
           try {
             await telegram.call(botId, "deleteMessage", {
               chat_id: m.chat.id,

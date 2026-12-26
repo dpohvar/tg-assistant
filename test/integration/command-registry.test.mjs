@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {menuFor,sectionsFor} from '../../src/commands/registry.mjs';
 import {helpSections} from '../../src/commands/help.mjs';
 
-const FILES=['browse','ls','cat','download','upload','edit','mv','rm'];
+const FILES=['browse'];
 const PRIVATE_ADMIN=['help','start','agent','task','chat','rules','ws','widget','user','owner','git','temp','vault','mcp',...FILES];
 const GROUP_ADMIN=['say','help','agent','task','chat','triggers','rules','ws','widget',...FILES];
 const expected=[

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createController} from '../../src/controller.mjs';
 import {withPanels} from '../helpers/panel.mjs';
-import {createFileCommands} from '../../src/commands/files.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -91,13 +90,9 @@ test('pre-forum and edited historical buttons retain correct forum listening buc
  f.db.saveMessage('b',{message_id:101,date:1,edit_date:2,chat:ordinary,text:'edited when off',reply_markup:keyboard});f.db.saveChat('b',f.chat);
  await click(101);await f.c.idle();await f.send(2,4);await f.c.idle();assert.equal(f.batches.at(-2)[0].topicId,4);assert.equal(f.batches.at(-1)[0].messageId,2);
 });
-test('formatted, syntax-error, rules and downloaded command replies target their invoking topic',async t=>{
+test('panel, syntax-error and rules replies target their invoking topic',async t=>{
  const f=fixture(t);f.db.ensureAgent('b',-1);
  await f.send(1,4,false,{text:'/triggers'});const panel=f.calls.findLast(c=>c.method==='sendRichMessage').args;assert.equal(panel.message_thread_id,4);assert.equal(panel.reply_parameters.message_id,1);
  await f.send(2,4,false,{text:'/agent nonsense'});assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.equal(f.calls.at(-1).args.reply_parameters.message_id,2);
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'tg-forum-file-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'b'));fs.writeFileSync(path.join(root,'b','test.txt'),'content');
- const call=async(_b,method,args)=>{f.calls.push({method,args});return {};};
- const files=createFileCommands({db:f.db,config:{botsDir:root},telegram:{call}});
- await files('b','download',[{value:'test.txt'}],{message_id:3,chat:f.chat,message_thread_id:4});assert.equal(f.calls.at(-1).method,'sendDocument');assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.equal(f.calls.at(-1).args.reply_parameters.message_id,3);
  await f.send(4,4,false,{text:'/rules get'});assert.equal(f.calls.at(-1).args.message_thread_id,4);
 });

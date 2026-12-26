@@ -3,60 +3,48 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {openDatabase} from '../../src/storage/database.mjs';
-import {createCommands} from '../../src/commands/router.mjs';
-import {createFileCommands} from '../../src/commands/files.mjs';
+import {panelFixture,GROUP} from '../helpers/control-panel.mjs';
 
-function fixture(t,{type='supergroup',ephemeral=true}={}){
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'group-files-')),db=openDatabase(':memory:');
-  db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});for(const [id,role] of [[2,'admin'],[3,'manager'],[4,'user']])db.setRole('b',id,role);
-  const config={botsDir:path.join(root,'bots'),dataDir:path.join(root,'data')},botRoot=path.join(config.botsDir,'b'),rulesRoot=path.join(config.dataDir,'rules','b');
-  fs.mkdirSync(path.join(botRoot,'wiki'),{recursive:true});fs.mkdirSync(rulesRoot,{recursive:true});
-  fs.writeFileSync(path.join(botRoot,'wiki','source.txt'),'hello <world>');fs.writeFileSync(path.join(rulesRoot,'AGENTS.md'),'Shared rules');
-  const chat={id:-100,type,...(type==='supergroup'?{is_forum:true}:{})},calls=[];let id=100;
-  const telegram={call:async(bot,method,args,options)=>{calls.push({bot,method,args,options});return {message_id:ephemeral?0:++id,...(ephemeral?{ephemeral_message_id:++id,receiver_user:{id:args.ephemeral_message_parameters?.receiver_user_id}}:{}),date:100,chat,from:{id:42,is_bot:true},text:args.text};}};
-  const fileCommands=createFileCommands({db,config,telegram,fetchDocument:async()=>Buffer.from('uploaded')});
-  const rulesWrites=[],router=createCommands({db,config,clock:()=>100000,telegram,fileCommands,updateRules:async(...args)=>rulesWrites.push(args)});
-  t.after(()=>{router.close();db.close();assert.equal(path.dirname(root),os.tmpdir());fs.rmSync(root,{recursive:true,force:true});});
-  const send=(text,{userId=2,entities}={})=>router.handle('b',{message_id:ephemeral?0:++id,...(ephemeral?{ephemeral_message_id:++id,receiver_user:{id:42}}:{}),date:100,chat,from:{id:userId},text,entities,...(chat.is_forum?{message_thread_id:7,is_topic_message:true}:{})});
-  return {send,calls,botRoot,config,rulesWrites};
+function fixture(t){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'group-files-')),wiki=path.join(root,'bots','b','wiki');
+  fs.mkdirSync(path.join(wiki,'My notes'),{recursive:true});fs.writeFileSync(path.join(wiki,'source.txt'),'hello');fs.writeFileSync(path.join(wiki,'My notes','a b.txt'),'spaces');
+  const f=panelFixture(t,{config:{botsDir:path.join(root,'bots'),dataDir:path.join(root,'data')}});t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const files=()=>fs.readdirSync(wiki,{recursive:true}).sort().map(n=>n+(fs.statSync(path.join(wiki,n)).isFile()?':'+fs.readFileSync(path.join(wiki,n),'utf8'):''));
+  return {...f,files,root};
 }
 
-for(const type of ['group','supergroup'])test(`admin file commands perform real operations with private replies in ${type}`,async t=>{
-  const f=fixture(t,{type});await f.send('/ls wiki');assert.match(f.calls.at(-1).args.text,/source.txt/);
-  await f.send('/cat wiki/source.txt');assert.equal(f.calls.at(-1).args.text,'wiki/source.txt\n<pre>hello &lt;world&gt;</pre>');assert.equal(f.calls.at(-1).args.parse_mode,'HTML');
-  const text='/edit wiki/new.txt new content';await f.send(text,{entities:[{type:'pre',offset:19,length:11}]});assert.equal(fs.readFileSync(path.join(f.botRoot,'wiki/new.txt'),'utf8'),'new content');
-  await f.send('/mv wiki/new.txt wiki/moved.txt');assert.equal(fs.existsSync(path.join(f.botRoot,'wiki/new.txt')),false);assert.equal(fs.readFileSync(path.join(f.botRoot,'wiki/moved.txt'),'utf8'),'new content');
-  await f.send('/rm wiki/moved.txt');assert.equal(fs.existsSync(path.join(f.botRoot,'wiki/moved.txt')),false);
-  assert.ok(f.calls.every(c=>c.args.ephemeral_message_parameters?.receiver_user_id===2));
+for(const chat of [GROUP,1])test(`former file commands open the browser and change nothing in ${chat<0?'a group':'a private chat'}`,async t=>{
+  const f=fixture(t),before=f.files();
+  for(const [text,shown,hint] of [['/ls wiki',/📄 source.txt/,/\/ls was replaced/],['/cat wiki/source.txt',/hello/,/\/cat was replaced/],['/download wiki/source.txt',/hello/,/Press “Download”/],
+    ['/upload wiki/new.txt',/📄 source.txt/,/Press “Upload”/],['/mv wiki/source.txt wiki/b.txt',/hello/,/“Move here”/],['/rm wiki/source.txt',/hello/,/Press “Delete”/]]){
+    await f.send(text,{chat});assert.match(f.text(),shown,text);assert.match(f.text(),hint,text);
+  }
+  const edit='/edit wiki/source.txt new';await f.send(edit,{chat,entities:[{type:'pre',offset:22,length:3}]});assert.match(f.text(),/Press “Edit”/);
+  const spaced='/cat wiki/My notes/a b.txt';await f.send(spaced,{chat,entities:[{type:'code',offset:5,length:21}]});assert.match(f.text(),/spaces/);
+  assert.deepEqual(f.files(),before);assert.equal(f.of('sendDocument').length,0);
+  if(chat<0)for(const args of f.of('sendRichMessage'))assert.equal(args.ephemeral_message_parameters.receiver_user_id,1);
 });
 
-test('group download returns a native private document in the invoking topic',async t=>{
-  const f=fixture(t);await f.send('/download wiki/source.txt');
-  assert.deepEqual(f.calls.map(c=>c.method),['sendDocument']);
-  assert.deepEqual(f.calls.map(c=>c.options.uploads[0].bytes.toString()),['hello <world>']);
-  assert.deepEqual(f.calls.map(c=>c.options.uploads[0].filename),['source.txt']);
-  for(const call of f.calls){assert.equal(call.args.chat_id,-100);assert.equal(call.args.message_thread_id,7);assert.equal(call.args.ephemeral_message_parameters.receiver_user_id,2);assert.ok(call.args.reply_parameters.ephemeral_message_id);assert.equal(call.args.reply_parameters.message_id,undefined);}
+test('a document sent in reply to /upload is not saved but opens its folder',async t=>{
+  const f=fixture(t),before=f.files(),chat={id:1,type:'private'};
+  await f.send(undefined,{document:{file_id:'doc',file_name:'x.txt'},reply_to_message:{message_id:5,date:1,from:{id:1},chat,text:'/upload wiki/x.txt'}});
+  assert.match(f.text(),/Press “Upload”/);assert.deepEqual(f.files(),before);
 });
 
-test('expanded group file operations preserve ordinary response routing',async t=>{
-  const f=fixture(t,{ephemeral:false});await f.send('/download wiki/source.txt');
-  assert.deepEqual(f.calls.map(c=>c.method),['sendDocument']);
-  for(const call of f.calls){assert.equal(call.args.ephemeral_message_parameters,undefined);assert.equal(call.args.message_thread_id,7);assert.ok(call.args.reply_parameters.message_id);}
+test('files require the current admin role, and paths outside the bot folder stay unreachable',async t=>{
+  const f=fixture(t),before=f.files();fs.writeFileSync(path.join(f.root,'bots','outside.txt'),'outside');
+  for(const user of [2,3])for(const text of ['/browse wiki','/ls wiki','/rm wiki/source.txt','/rules']){await f.send(text,{user,chat:GROUP});assert.match(f.lastText(),/Access denied/);}
+  assert.equal(f.of('sendRichMessage').length,0);
+  for(const text of ['/cat ../outside.txt','/rm .git/config','/browse ../outside.txt'])await f.send(text,{chat:GROUP});
+  assert.equal(JSON.stringify(f.calls).includes('"outside"'),false);assert.deepEqual(f.files(),before);
+  for(const text of ['/git','/temp','/git setup main https://e.com/r'])await f.send(text,{chat:GROUP}),assert.match(f.lastText(),/only in a private chat/);
 });
 
-test('group file and rules operations still require the current application admin role',async t=>{
-  const f=fixture(t);
-  for(const userId of [3,4,5])for(const text of ['/cat wiki/source.txt','/download wiki/source.txt','/rm wiki/source.txt','/rules'])await f.send(text,{userId});
-  assert.equal(fs.readFileSync(path.join(f.botRoot,'wiki/source.txt'),'utf8'),'hello <world>');assert.ok(f.calls.every(c=>c.method==='sendMessage'));assert.ok(f.calls.every(c=>/Access denied/.test(c.args.text)));
+test('/git and /temp open their screens in a private chat; former forms run nothing',async t=>{
+  const f=fixture(t);await f.send('/git');assert.match(f.text(),/🌿 Git/);assert.match(f.text(),/not set up/);
+  await f.send('/git sync A message');assert.match(f.text(),/Press “Sync”/);await f.send('/temp cleanup');assert.match(f.text(),/Path: \.temp|🏠/);
 });
 
-test('group file scope still rejects traversal and protected paths',async t=>{
-  const f=fixture(t);await f.send('/cat ../outside.txt');await f.send('/rm .git/config');
-  assert.ok(f.calls.every(c=>/Command failed/.test(c.args.text)));assert.equal(fs.existsSync(path.join(f.botRoot,'wiki/source.txt')),true);
-});
-
-test('group help aliases return the full file section through the private response route',async t=>{
-  const f=fixture(t);await f.send('/help download');const text=f.calls.map(c=>c.args.text).join('\n');
-  assert.match(text,/\/ls \[PATH\]/);assert.match(text,/\/download PATH/);assert.match(text,/\/rm PATH/);assert.ok(f.calls.every(c=>c.args.ephemeral_message_parameters.receiver_user_id===2));
+test('/browse documents its single form in help',async t=>{
+  const f=fixture(t);await f.send('/help browse',{chat:GROUP});assert.match(f.lastText(),/\/browse \[PATH\]/);assert.doesNotMatch(f.lastText(),/\/ls|\/rm/);
 });

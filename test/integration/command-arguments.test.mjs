@@ -12,25 +12,17 @@ test('arguments reject unsupported formatting but allow Telegram lexical entitie
 });
 import { openDatabase } from '../../src/storage/database.mjs';
 import { createCommands } from '../../src/commands/router.mjs';
-import { validateArguments } from '../../src/commands/arguments.mjs';
-test('edit requires pre; unexpected extra arguments fail validation',()=>{
- assert.throws(()=>validateArguments('edit',[{type:'text',value:'a'},{type:'text',value:'b'}]), /pre/);
- assert.throws(()=>validateArguments('rm',[{type:'text',value:'a'},{type:'text',value:'b'}]), /Invalid arguments/);
-});
-test('router uses the same parser for files, master commands and quoted upload',async t=>{
+test('router uses the same parser for paths and master commands',async t=>{
  const db=openDatabase(':memory:'); t.after(()=>db.close()); db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});
- const calls=[],replies=[];
- const router=createCommands({db,config:{serviceOwnerId:1},telegram:{call:async(_b,_m,a)=>replies.push(a)},fileCommands:async(_b,n,args)=>{calls.push({n,args});return 'ok';},masterCommands:async(n,args)=>calls.push({n,args})});
+ const calls=[],opened=[],replies=[];
+ const router=createCommands({db,config:{serviceOwnerId:1},telegram:{call:async(_b,_m,a)=>replies.push(a)},browse:{receive:async()=>false,open:async(_b,_m,dir)=>opened.push(dir)},masterCommands:async(n,args)=>calls.push({n,args})});
  const msg=text=>({text,message_id:1,chat:{id:1,type:'private'},from:{id:1}});
- await router.handle('b',msg('/mv old.md new.md'));
- assert.deepEqual(calls.pop().args.map(a=>a.value),['old.md','new.md']);
- const quote={...msg('/upload file name.txt'),entities:[{type:'code',offset:8,length:13}]};
- await router.handle('b',{...msg(''),document:{file_id:'f'},reply_to_message:quote});
- assert.deepEqual(calls.pop().args,[{type:'code',value:'file name.txt'}]);
+ await router.handle('b',{...msg('/browse file name.txt'),entities:[{type:'code',offset:8,length:13}]});assert.deepEqual(opened,['file name.txt']);
+ await router.handle('b',msg('/browse file name.txt'));assert.equal(opened.length,1);assert.match(replies.at(-1).text,/code format/);
  await router.handle('master',{...msg('/bot add 123:abc'),entities:[{type:'code',offset:9,length:7}]});
  assert.deepEqual(calls.pop(),{n:'newbot',args:['123:abc']});
- await router.handle('b',{...msg('/rm a'),entities:[{type:'bold',offset:4,length:1}]});
- assert.equal(calls.length,0);assert.match(replies.at(-1).text,/Unsupported formatting/);
+ await router.handle('b',{...msg('/browse a'),entities:[{type:'bold',offset:8,length:1}]});
+ assert.equal(opened.length,1);assert.match(replies.at(-1).text,/Unsupported formatting/);
 });
 
 test('ordinary newlines split arguments; pre newlines remain intact',()=>{

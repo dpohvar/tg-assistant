@@ -30,8 +30,8 @@ import { Scheduler } from './scheduler/tasks.mjs';
 import { createCommands } from './commands/router.mjs';
 import {isEphemeral} from './commands/replies.mjs';
 import { createMaster } from './commands/master.mjs';
-import { createFileCommands } from './commands/files.mjs';
 import { gitSetup } from './git/setup.mjs';
+import {createMcpActions} from './mcp/actions.mjs';
 import { createGitAccess } from './browse/git.mjs';
 import { gitChanges, gitSync, gitAuth } from './git/operations.mjs';
 import { AlbumCollector } from './telegram/albums.mjs';
@@ -483,7 +483,6 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
     } catch (error) { if (!gate.held.has(botId)) resumeBot(botId); throw error; }
     return () => { release(); resumeBot(botId); };
   };
-  const rawFileCommands = config ? createFileCommands({ db, config, telegram, fetchDocument, gitSetup: (botId, args, old) => gitSetup({ db, config, pauseBot }, botId, args, old) }) : undefined;
   const mcpRefreshes=new Map();
   const requestMcpRefresh=botId=>{
     for(const a of db.sql.prepare('SELECT * FROM agents WHERE botId=?').all(botId)){
@@ -497,7 +496,6 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
       mcpRefreshes.set(id,work);
     }
   };
-  const fileCommands = rawFileCommands ? (botId, name, ...args) => name === 'git_setup' ? rawFileCommands(botId, name, ...args) : gate.run(botId, () => rawFileCommands(botId, name, ...args)) : undefined;
   guest=createGuestService({db,access,store:guestStore,inlineStore,telegram,assertCurrent,now:clock,onError,
     receipts:createGuestReceipts({directory:config?.dataDir?path.join(config.dataDir,'guest-publications'):undefined,now:clock}),
     resolveActor:(botId,userId)=>{const a=db.agent(botId,userId);return a?resolveInlineOwner(botId,a.agentId):null;},
@@ -525,8 +523,9 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
   const widgetReady=guest.recover().catch(onError).then(()=>widgets?.recover().catch(onError)).then(()=>inlineEvents.drain());
   sayEvents=createSayEvents({db,store:ephemeralStore,messages:ephemeralMessages,telegram,queue,assertCurrent,onError,isUnavailable:(botId,chatId)=>lifecycle.closed||deleting.has(botId)||isStopping(botId,chatId),resolveScope:record=>{const scope=lifecycle.scope(record);scopes.set(record.agentId,scope);if(gate.held.has(record.botId))queue.setPaused(record.agentId,true);return scope;}});
   const agentStatus = id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length,busy:Boolean(queue.agentJobs.get(id)?.size||agent.hasBackground?.(id))});
-  const panels = createControlPanel({db,peers,telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models(),stopAgent,rolesChanged,updateRules,fetchDocument,config:config??{}});
-  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, panels, websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
+  const mcp=createMcpActions({db,mcpOAuth,requestMcpRefresh});
+  const panels = createControlPanel({db,peers,mcp,websockets,widgets,testMcp:(botId,entry)=>agent.testMcp(botId,entry),telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models(),stopAgent,rolesChanged,updateRules,fetchDocument,config:config??{}});
+  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, panels, websockets,widgets,mcpOAuth, masterCommands, mcp });
   for (const record of db.sql.prepare('SELECT * FROM agents').all()) {if(!db.getChat(record.botId,record.chatId).agentEnabled)queue.setHeld(record.agentId,'disabled',true);if(record.stopPending)finishStop(record);else if(record.contextResetPending)resetContext(record);}
   const ready=control.recover().then(()=>widgetReady);
   return {

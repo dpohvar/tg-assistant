@@ -83,18 +83,3 @@ test('git authentication helper supplies credentials to an HTTP challenge', asyn
   assert.equal(authenticated, true);
 });
 
-test('git_sync preserves multiline pre as the actual commit message', async t => {
- const {openDatabase}=await import('../../src/storage/database.mjs');
- const {createCommands}=await import('../../src/commands/router.mjs');
- const {createFileCommands}=await import('../../src/commands/files.mjs');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tg-pre-')),repo=path.join(dir,'b'),remote=path.join(dir,'remote');fs.mkdirSync(repo);fs.mkdirSync(remote);
- const db=openDatabase(':memory:');t.after(()=>{db.close();fs.rmSync(dir,{recursive:true,force:true});});db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});
- await gitRun(remote,['init','--bare']);await gitRun(repo,['init','-b','main']);await gitRun(repo,['remote','add','origin',remote]);
- db.sql.prepare('INSERT INTO git_settings VALUES(?,?,?,?)').run('b','main',remote,null);fs.writeFileSync(path.join(repo,'test.md'),'test');
- const replies=[],telegram={call:async(_b,_m,a)=>replies.push(a)};
- const config={botsDir:dir};const fileCommands=createFileCommands({db,config,telegram});const router=createCommands({db,config,telegram,fileCommands});
- const body='Title\n\nFirst line\nSecond line';
- await router.handle('b',{text:'/git sync '+body,entities:[{type:'pre',offset:10,length:body.length}],message_id:1,from:{id:1},chat:{id:1,type:'private'}});
- assert.equal(JSON.parse(replies.at(-1).text).push,'ok');
- assert.equal(await gitRun(repo,['log','-1','--format=%B']),body);
-});

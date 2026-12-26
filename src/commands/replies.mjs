@@ -33,11 +33,6 @@ export function createCommandReply({telegram,botId,message,now=Date.now,timers={
         ackJob=fresh({text:'Processing…'}).then(result=>{status=result;if(!Number.isSafeInteger(status?.ephemeral_message_id))throw safeError('Telegram did not confirm the private acknowledgement.');}).catch(error=>{ackError=error;});
       },5000);timer?.unref?.();}
     },
-    async invite(body){
-      assertOpen();await settle();assertOpen();completed=true;
-      if(!ephemeral)return telegram.call(botId,'sendMessage',{chat_id:chatId,...body,reply_parameters:{message_id:message.message_id}});
-      return fresh(body);
-    },
     async finish(){cancel();completed=true;await ackJob;if(ephemeral&&status&&!used)try{await telegram.call(botId,'deleteEphemeralMessage',target());}catch{}},
     async detachStatus(text){
       assertOpen();await settle();completed=true;

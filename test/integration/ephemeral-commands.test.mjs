@@ -30,11 +30,9 @@ test('document command responses privately replace the acknowledgement with medi
   await reply.telegram.call('b','sendDocument',{chat_id:-100,document:'attach://file',reply_parameters:{message_id:0}},options);
   assert.equal(telegram.calls[1].method,'editEphemeralMessageMedia');assert.deepEqual(telegram.calls[1].args.media,{type:'document',media:'attach://file'});assert.equal(telegram.calls[1].options.uploads,options.uploads);assert(telegram.calls[1].options.signal instanceof AbortSignal);
 });
-test('fresh unedited invitation and source deletion use native ephemeral addresses',async()=>{
+test('source deletion uses the native ephemeral address',async()=>{
   const telegram=transport(),reply=createCommandReply({telegram,botId:'b',message:ephemeral(),now:()=>100000});
-  await reply.start({processing:false});const invitation=await reply.invite({text:'Attach a document'});
-  assert(invitation.ephemeral_message_id);assert.equal(telegram.calls[0].method,'sendMessage');assert.equal(telegram.calls.length,1);assert.equal(invitation.edit_date,undefined);
-  await reply.telegram.call('b','deleteMessage',{chat_id:-100,message_id:0});
+  await reply.start({processing:false});await reply.telegram.call('b','deleteMessage',{chat_id:-100,message_id:0});
   assert(telegram.calls.some(c=>c.method==='deleteEphemeralMessage'&&c.args.ephemeral_message_id===101));
 });
 test('ordinary and unrelated publication transports stay ordinary',async()=>{
@@ -46,13 +44,13 @@ test('ordinary and unrelated publication transports stay ordinary',async()=>{
 });
 test('a rejected ephemeral response never falls back to public delivery',async t=>{
   const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});
-  let writes=0;const calls=[],router=createCommands({db,config:{},clock:()=>100000,fileCommands:async()=>{writes++;return 'Done';},telegram:{call:async(_b,method,args)=>{calls.push({method,args});throw new Error('expired');}}});
-  assert.equal(await router.handle('b',ephemeral({text:'/rm a.txt'})),true);assert.equal(writes,1);assert.equal(calls.length,1);assert(calls.every(c=>c.args.ephemeral_message_parameters));
+  let writes=0;const calls=[],router=createCommands({db,config:{},clock:()=>100000,browse:{receive:async()=>false,open:async()=>{writes++;throw new Error('No panel');}},telegram:{call:async(_b,method,args)=>{calls.push({method,args});throw new Error('expired');}}});
+  assert.equal(await router.handle('b',ephemeral({text:'/browse a.txt'})),true);assert.equal(writes,1);assert.equal(calls.length,1);assert(calls.every(c=>c.args.ephemeral_message_parameters));
 });
 test('an expired private command is terminal and does not mutate state or poison polling',async t=>{
   const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});
-  const router=createCommands({db,config:{},clock:()=>200000,fileCommands:()=>assert.fail('expired command'),telegram:{call:()=>assert.fail('expired reply')}});
-  assert.equal(await router.handle('b',ephemeral({text:'/rm a.txt'})),true);
+  const router=createCommands({db,config:{},clock:()=>200000,browse:{receive:async()=>false,open:()=>assert.fail('expired command')},telegram:{call:()=>assert.fail('expired reply')}});
+  assert.equal(await router.handle('b',ephemeral({text:'/browse a.txt'})),true);
 });
 test('closing a command response cancels its timer and rejects late private output',async()=>{
   const telegram=transport(),timers=timer(),reply=createCommandReply({telegram,botId:'b',message:ephemeral(),now:()=>100000,timers});
@@ -62,8 +60,8 @@ test('closing a command response cancels its timer and rejects late private outp
 });
 test('closing a bot invalidates in-flight command responses',async t=>{
   const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});let release;
-  const held=new Promise(resolve=>release=resolve),telegram=transport(),router=createCommands({db,clock:()=>100000,config:{},telegram,fileCommands:async()=>held});
-  const work=router.handle('b',ephemeral({text:'/rm a.txt'}));await new Promise(resolve=>setImmediate(resolve));router.close('b');release(['model']);await work;assert.equal(telegram.calls.length,0);
+  const held=new Promise(resolve=>release=resolve),telegram=transport(),router=createCommands({db,clock:()=>100000,config:{},telegram,browse:{receive:async()=>false,open:async()=>{await held;throw new Error('No panel');}}});
+  const work=router.handle('b',ephemeral({text:'/browse a.txt'}));await new Promise(resolve=>setImmediate(resolve));router.close('b');release(['model']);await work;assert.equal(telegram.calls.length,0);
 });
 
 for(const kind of ['message','edited_message','callback_query','quoted-private'])test(`deferred ephemeral ${kind} never reaches ordinary history or agent delivery`,async t=>{

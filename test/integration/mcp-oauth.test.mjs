@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
 import {OAuthLoginProcess,McpOAuth,createOAuthRuntime} from '../../src/mcp/oauth.mjs';
-import {handleMcpCommand} from '../../src/commands/mcp.mjs';
+import {createMcpActions} from '../../src/mcp/actions.mjs';
 import {createMcpStore} from '../../src/mcp/store.mjs';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {RpcProcess} from '../../src/codex/rpc.mjs';
@@ -77,7 +77,7 @@ test('startup failure and logout shutdown escalate for a SIGTERM-resistant proce
 test('logout cancels a submitted callback without waiting for the connection lock deadline',async t=>{
  const f=harness(t),db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'a',telegramId:1,username:'a',ownerId:1});createMcpStore(db).set('a',entry.name,entry.config);await f.manager.start(scope,entry);
  const callbackWork=f.manager.withConnection('a','calendar',()=>f.manager.finish(scope,callback));callbackWork.catch(()=>{});await new Promise(r=>setImmediate(r));
- const before=Date.now();await handleMcpCommand({botId:'a',parsed:[{value:'logout'},{value:'calendar'}],db,mcpOAuth:f.manager,message:{from:{id:1}},send:async()=>{}});await assert.rejects(callbackWork);assert.ok(Date.now()-before<200,'logout waited for OAuth expiry');assert.equal(f.manager.pending.size,0);
+ const before=Date.now();await createMcpActions({db,mcpOAuth:f.manager}).logout('a','calendar',()=>{});await assert.rejects(callbackWork);assert.ok(Date.now()-before<200,'logout waited for OAuth expiry');assert.equal(f.manager.pending.size,0);
 });
 test('native authorization-required status notifies the owner once, rearmed by successful authorization',async t=>{
  const f=harness(t),notices=[];f.manager.notifyOwner=async(...x)=>notices.push(x);

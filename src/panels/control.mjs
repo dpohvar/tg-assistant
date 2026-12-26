@@ -5,11 +5,19 @@ import {createInputRequests} from './input.mjs';
 import {createChatSection} from './chat.mjs';
 import {createPeopleSection} from './people.mjs';
 import {createRulesSection} from './rules.mjs';
+import {createVaultSection} from './vault.mjs';
+import {createMcpSection} from './mcp.mjs';
+import {createSocketSection} from './websocket.mjs';
+import {createWidgetSection} from './widget.mjs';
+import {createOwners} from './owned.mjs';
+import {createMcpActions} from '../mcp/actions.mjs';
 import {PAGE,MESSAGE_PAGE,clip,renderAgent,renderChats,renderModels,renderMessages,renderTasks,renderTask} from './views.mjs';
 
 const CATALOG_TTL=600000;
 // Sections that do not belong to one chat.
-const PLAIN={user:{name:'users',page:0},owner:{name:'owner'},rules:{name:'rules'}};
+const PLAIN={user:{name:'users',page:0},owner:{name:'owner'},rules:{name:'rules'},vault:{name:'secrets',page:0},mcp:{name:'servers',page:0}};
+// Sections whose first screen belongs to a chat and has another name than the command.
+const LOCAL={task:'tasks',ws:'sockets',widget:'widgets'},PAGED=new Set(['tasks','triggers','sockets','widgets']);
 const count=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
 
 // One panel per user and bot serves all its commands. Actions call controller functions;
@@ -26,9 +34,9 @@ export function createControlPanel(deps){
   const errorText=(_s,error)=>clip(error?.message??'Operation failed.',300);
   const host=createPanelHost({db,telegram,now,onError,prefix:'cp',name:'Panel',again:'Send the command again.',authorize:s=>allow(s,needed(s,s.screen)),draw,act,errorText,onDispose:s=>input.cancel(s)});
   const input=createInputRequests({db,telegram,host,now,peers:deps.peers});
-  const context={...deps,now,onError,host,input,allow,holds,local,label,name,errorText,quick,effect,ask};
+  const context={...deps,mcp:deps.mcp??createMcpActions(deps),now,onError,host,input,allow,holds,local,label,name,errorText,quick,effect,ask,each,summary,count,owners:createOwners({db,name})};
   const sections={screens:{},actions:{}};
-  for(const section of [createChatSection,createPeopleSection,createRulesSection].map(create=>create(context)))for(const part of ['screens','actions'])Object.assign(sections[part],section[part]);
+  for(const section of [createChatSection,createPeopleSection,createRulesSection,createVaultSection,createMcpSection,createSocketSection,createWidgetSection].map(create=>create(context)))for(const part of ['screens','actions'])Object.assign(sections[part],section[part]);
 
   function label(s,chatId){
     if(chatId===s.home)return 'This chat';
@@ -55,10 +63,10 @@ export function createControlPanel(deps){
     return catalog.loading??=Promise.resolve().then(models).then(list=>{Object.assign(catalog,{models:list,failed:false,at:now()});return list;},error=>{catalog.failed=true;catalog.models=null;onError(error);return null;}).finally(()=>{catalog.loading=null;});
   }
   // Screens open at once; slow rows are filled in when their data arrives.
-  function enter(s,force){
-    sections.screens[s.screen.name]?.enter?.(s);
+  function enter(s,{refresh}={}){
+    sections.screens[s.screen.name]?.enter?.(s,{refresh});
     if(!['agent','models'].includes(s.screen.name)||!holds(s,'admin'))return;
-    const pending=loadCatalog(force),view=s.view;
+    const pending=loadCatalog(),view=s.view;
     if(pending)host.track(pending.then(()=>{if(s.active&&s.view===view&&!s.busy)return host.publish(s,{keep:true});}).catch(onError));
   }
 
@@ -66,6 +74,8 @@ export function createControlPanel(deps){
     let screen=s.screen;
     // A task or chat can disappear while its screen is open.
     if(screen.name==='task'&&scheduler.task(screen.taskId)===undefined){screen=s.screen=screen.back;s.confirmation=null;s.status||='This task no longer exists.';}
+    const gone=sections.screens[screen.name]?.gone?.(s,screen);
+    if(gone){while(sections.screens[screen.name]?.gone?.(s,screen))screen=screen.back;s.screen=screen;s.confirmation=null;s.status||=gone;}
     if(screen.chatId!==undefined&&!db.getChat(s.botId,screen.chatId)){
       if(screen.chatId===s.home)throw new Error('Chat is not connected.');
       while(screen.chatId!==undefined&&screen.back)screen=screen.back;
@@ -121,7 +131,7 @@ export function createControlPanel(deps){
     for(const id of ids)try{await fn(id);done++;}catch(error){errors.push(errorText(null,error));}
     return {done,errors};
   }
-  const summary=(verb,{done,errors})=>`${verb}: ${done}${errors.length?`; failed: ${errors.length}. ${[...new Set(errors)].slice(0,3).join(' ')}`:'.'}`;
+  function summary(verb,{done,errors}){return `${verb}: ${done}${errors.length?`; failed: ${errors.length}. ${[...new Set(errors)].slice(0,3).join(' ')}`:'.'}`;}
 
   // The long-running result arrives as a separate message, which survives a closed panel.
   async function request(s,cb,kind,a,role){
@@ -172,7 +182,7 @@ export function createControlPanel(deps){
       return effect(s,c.role,c.status,c.run);
     }
     s.confirmation=null;s.status='';
-    if(entry.do==='refresh'){if(catalog.failed)loadCatalog(true);await host.publish(s);enter(s);return;}
+    if(entry.do==='refresh'){if(catalog.failed)loadCatalog(true);await host.publish(s);enter(s,{refresh:true});return;}
     if(entry.do==='cancel')return host.publish(s);
     if(entry.do==='more'){s.more=!s.more;return host.publish(s);}
     try{
@@ -214,21 +224,25 @@ export function createControlPanel(deps){
   }
 
   return {
-    // `target` is {chatId}, {taskId} or {userId}; without it the section shows its first screen.
-    open(botId,message,{section,target,hint=''}){
+    // `target` is {chatId}, {taskId}, {userId}, {secret}, {server}, {socket}, {widget} or
+    // {owners}; without it the section shows its first screen.
+    open(botId,message,{section,target,hint='',confirmation=null}){
       const home=message.chat.id,group=message.chat.type!=='private';
       return host.open(botId,message,()=>({}),s=>{
         const viewer={botId,userId:message.from.id,home,group};
-        const local=(name,chatId)=>({name,chatId,...(['tasks','triggers'].includes(name)?{page:0}:{})});
+        const local=(name,chatId)=>({name,chatId,...(PAGED.has(name)?{page:0}:{})});
         let first;
-        if(PLAIN[section])first=target?.userId?{name:'user',userId:target.userId,back:PLAIN[section]}:{...PLAIN[section]};
+        if(PLAIN[section])first=target?.userId?{name:'user',userId:target.userId,back:PLAIN[section]}:target?.secret?{name:'secret',secret:target.secret,back:PLAIN[section]}:target?.server?{name:'server',server:target.server,back:PLAIN[section]}:{...PLAIN[section]};
         else{
-          const name=section==='task'?'tasks':section,chatId=target?.chatId??home;first=local(name,chatId);
-          if(target&&chatId!==home)first.back={name:'chats',to:name,page:0,back:local(name,home)};
+          const name=LOCAL[section]??section,owners={name:'owners',of:name,page:0,back:local(name,home)},chatId=target?.chatId??home;first=local(name,chatId);
+          if(target&&chatId!==home)first.back=['sockets','widgets'].includes(name)?owners:{name:'chats',to:name,page:0,back:local(name,home)};
+          if(target?.owners)first=owners;
+          if(target?.socket)first={name:'socket',socket:target.socket,chatId,back:first};
+          if(target?.widget)first={name:'widget',widget:target.widget,chatId,back:first};
           if(target?.taskId)first={name:'task',chatId,taskId:target.taskId,back:first};
         }
         allow(viewer,needed(viewer,first));
-        return ()=>{input.cancel(s);Object.assign(s,{home,group,screen:first,more:false,status:hint});};
+        return ()=>{input.cancel(s);Object.assign(s,{home,group,screen:first,more:false,status:hint,confirmation});};
       }).then(()=>{const s=host.get(botId,message.from.id);if(s?.active)enter(s);});
     },
     receive:input.receive,
