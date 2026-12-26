@@ -51,7 +51,7 @@ test('/triggers adds, deletes and clears phrases',async t=>{
   await f.press('Add',{user:3});assert.match(f.text(),/Reply to the request/);
   await f.answer('Артём\n\n добрый помощник \nартём',{user:3,chat:GROUP});assert.deepEqual(saved(f),['Артём','добрый помощник']);assert.match(f.text(),/Added: 2/);
   await f.press('Add',{user:3});await f.answer('АРТЁМ\nБот',{user:3,chat:GROUP});assert.deepEqual(saved(f),['Артём','добрый помощник','Бот']);assert.match(f.text(),/Added: 1; already present: 1/);
-  await f.press('✖',{user:3});assert.deepEqual(saved(f),['добрый помощник','Бот']);assert.match(f.text(),/Deleted “Артём”/);
+  await f.press('❌',{user:3});assert.deepEqual(saved(f),['добрый помощник','Бот']);assert.match(f.text(),/Deleted “Артём”/);
   await f.press('Delete all',{user:3});assert.equal(saved(f).length,2);await f.press('Confirm',{user:3});assert.deepEqual(saved(f),[]);
 });
 

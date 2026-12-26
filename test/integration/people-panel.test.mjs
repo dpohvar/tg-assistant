@@ -10,9 +10,13 @@ test('/user lists people by role with names and IDs only when nothing else is kn
   assert.deepEqual(rows.slice(0,6),['[👑 User 1]  owner','[🛡 User 4]  admin','[🔧 User 3]  manager','[🔧 Анна · @anna]  manager','[👤 User 2]  user','[👤 12345]  user']);
 });
 
+test('opening /user or /owner connects the caller\'s own chat, so the caller has a name',async t=>{
+  for(const command of ['/user','/owner']){const f=panelFixture(t);f.db.sql.prepare('DELETE FROM chats WHERE chatId=1').run();await f.send(command);assert.match(f.text(),/User 1/);}
+});
+
 test('a picked person gets no access until a role is chosen, then keeps the name',async t=>{
   const f=panelFixture(t);await f.send('/user');await f.press('Add');assert.match(f.prompts.at(-1).text,/numeric user ID/);
-  await f.pick({user_id:7,first_name:'Анна',username:'anna'});assert.match(f.text(),/👤 Анна · @anna/);assert.match(f.text(),/not authorized/);assert.equal(role(f,7),null);assert.equal(f.has('Delete'),false);
+  await f.pick({user_id:7,first_name:'Анна',username:'anna'});assert.match(f.text(),/👤 Анна · @anna/);assert.match(f.text(),/@anna · not authorized/);assert.equal(role(f,7),null);assert.equal(f.has('Delete'),false);
   await f.press('manager');assert.equal(role(f,7),'manager');assert.match(f.text(),/✓ manager/);
   await f.press('↩️');assert.match(f.text(),/Анна · @anna\]  manager/);
 });

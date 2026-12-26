@@ -22,7 +22,7 @@ export async function handlePanelSection({section,parts,botId,m,group,requireAdm
   const word=old?parts[1]:parts[0],id=Number(word);let selected;
   if(!old&&(parts.length>1||parts.length&&!TAKES_ID.has(section)))throw syntaxError(USAGE[section]);
   // The local role is checked first and the caller's own private chat is connected.
-  if(['chat','triggers'].includes(section))target({kind:'current'});
+  if(section!=='rules')target({kind:'current'});
   if(TAKES_ID.has(section)&&word!==undefined){
     if(!Number.isSafeInteger(id)||id===0||section==='user'&&id<0){if(!old)throw syntaxError(USAGE[section]);}
     else if(section==='user')selected={userId:id};

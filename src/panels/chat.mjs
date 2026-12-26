@@ -47,7 +47,7 @@ export function createChatSection({db,telegram,onError,host,input,local,holds,la
   function drawTriggers(s,screen,button,v){
     const all=phrases(current(s,screen.chatId)),{items,total}=v.paged(all,PAGE);
     const blocks=[p(['🔔 ',bold(`Triggers · ${label(s,screen.chatId)}`)])];
-    if(items.length)blocks.push({type:'table',is_bordered:true,cells:items.map(value=>[{text:value,align:'left',valign:'middle'},{text:inline(button('✖',{do:'triggers.delete',value})),align:'center',valign:'middle'}])});
+    if(items.length)blocks.push({type:'table',is_bordered:true,cells:items.map(value=>[{text:value,align:'left',valign:'middle'},{text:inline(button('❌',{do:'triggers.delete',value})),align:'center',valign:'middle'}])});
     else blocks.push(p('No trigger phrases. The agent answers mentions and replies.'));
     blocks.push(pager({screen,total,size:PAGE},button));
     return tail(blocks,v,button,[[button('➕ Add',{do:'triggers.add'}),total?button('Delete all',{do:'triggers.clear'},'danger'):off('Delete all')]]);

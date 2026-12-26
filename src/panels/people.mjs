@@ -36,8 +36,8 @@ export function createPeopleSection({db,input,quick,effect,ask,stopAgent,rolesCh
   function drawUser(s,screen,button,v){
     const {userId}=screen,role=db.role(s.botId,userId),connected=Boolean(db.getChat(s.botId,userId));
     const choices=CHOICES.map(name=>inline(name===role?button('✓ '+name,{do:'refresh'},'success'):obstacle(s,userId,name)?off(name):button(name,{do:'user.role',role:name})));
-    const blocks=[p([`${ICONS[role]??'👤'} `,bold(person(s.botId,userId,screen.picked))]),table([
-      ['Role',role==='owner'?'owner':[...(role?[]:['not authorized  ']),...choices.flatMap((x,i)=>i?[' ',x]:[x])]],['Dialog',connected?'connected':'none'],
+    const blocks=[p([`${ICONS[role]??'👤'} `,bold(person(s.botId,userId,screen.picked)),...(role?[]:[' · not authorized'])]),table([
+      ['Role',role==='owner'?'owner':choices.flatMap((x,i)=>i?[' ',x]:[x])],['Dialog',connected?'connected':'none'],
     ]),{type:'footer',text:['User ID: ',code(userId)]}];
     const note=role&&obstacle(s,userId);if(note)blocks.push({type:'footer',text:note});
     return tail(blocks,v,button,[[note||!role&&!connected?off('Delete'):button('Delete',{do:'user.delete'},'danger')],[button('↩️',{go:screen.back},'success'),button('🔄',{do:'refresh'},'success')]]);

@@ -129,7 +129,7 @@ The card shows the chat type, username, agent state, the bot's Telegram rights a
 
 **Leave** is available for groups and channels. After a confirmation the bot leaves and the chat's history, context, notes, queue and tasks are deleted; shared files, wiki and Git remain. Leaving the chat that contains the panel closes the panel. In a private chat turn the agent off in `/agent` instead. Connecting a bot to a new chat is a Telegram action.
 
-**➕ Add** on the trigger screen asks for a [reply](#answers-to-a-panel) with phrases, one per line. They are added to the existing ones; repetitions are skipped. A bot has at most 200 phrases per group, each 2–50 characters. If one line is invalid, nothing is saved. ✖ deletes one phrase at once; **Delete all** asks for confirmation. Matching ignores case and requires non-letter boundaries. Triggers remain while the agent is disabled, and editing them does not enable it. See [Agents](agents.md) and [Channels and discussions](channels-and-discussions.md).
+**➕ Add** on the trigger screen asks for a [reply](#answers-to-a-panel) with phrases, one per line. They are added to the existing ones; repetitions are skipped. A bot has at most 200 phrases per group, each 2–50 characters. If one line is invalid, nothing is saved. ❌ deletes one phrase at once; **Delete all** asks for confirmation. Matching ignores case and requires non-letter boundaries. Triggers remain while the agent is disabled, and editing them does not enable it. See [Agents](agents.md) and [Channels and discussions](channels-and-discussions.md).
 
 ## Users, ownership and rules
 
