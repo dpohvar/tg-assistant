@@ -1,4 +1,5 @@
 import {WIKI_URL,WIDGETS_DOC_URL} from '../documentation-links.mjs';
+import {sectionsFor} from './registry.mjs';
 
 function availableCommands({ master = false, role, group = false }) {
   if (master)
@@ -6,19 +7,15 @@ function availableCommands({ master = false, role, group = false }) {
       usage: '/usage\n/usage all\n/usage @BOT\n/usage @BOT hours|days|months|years',
       bot: "/bot list [RANGE]\n/bot add TOKEN [OWNER_ID]\n/bot info @BotName\n/bot owner [set] @BotName [USER_ID]\n/bot delete @BotName",
     };
-  const admin = ["admin", "owner"].includes(role),
-    manager = admin || role === "manager",
-    local = group ? manager : Boolean(role);
+  const admin = ["admin", "owner"].includes(role);
+  // Syntax varies by role here; which sections exist is decided by the registry.
   const result = {};
-  if(group)result.say='/say MESSAGE';
-  if (local) {
-    result.agent = "/agent status\n/agent start\n/agent stop\n/agent clear\n/agent cancel";
-    result.task =
-      "/task list [RANGE]\n/task show TASK_ID\n/task retry TASK_ID|*\n/task delete TASK_ID|*";
-    result.chat = "/chat info" + (group ? "\n/chat leave" : "");
-  }
-  if (group && manager)
-    result.triggers = "/triggers\n/triggers set [TRIGGER …]";
+  result.say='/say MESSAGE';
+  result.agent = "/agent status\n/agent start\n/agent stop\n/agent clear\n/agent cancel";
+  result.task =
+    "/task list [RANGE]\n/task show TASK_ID\n/task retry TASK_ID|*\n/task delete TASK_ID|*";
+  result.chat = "/chat info" + (group ? "\n/chat leave" : "");
+  result.triggers = "/triggers\n/triggers set [TRIGGER …]";
   if (admin) {
     result.widget='/widget list [RANGE]\n/widget list [RANGE] agent AGENT_ID\n/widget list [RANGE] in CHAT_ID\n/widget list [RANGE] all\n/widget show WIDGET_ID\n/widget delete WIDGET_ID\n/widget delete *\n/widget delete * agent AGENT_ID\n/widget delete * in CHAT_ID';
     result.ws = "/ws list [AGENT_ID|in CHAT_ID]\n/ws close CONNECTION_ID\n/ws delete CONNECTION_ID";
@@ -28,9 +25,7 @@ function availableCommands({ master = false, role, group = false }) {
       "\n/task list [RANGE] [agent AGENT_ID|in CHAT_ID]\n/task retry|delete * in CHAT_ID";
     result.chat +=
       "\n/chat list [RANGE]\n/chat info CHAT_ID\n/chat leave CHAT_ID";
-  }
-  if (admin && !group) {
-    if(!group) result.mcp="/mcp list\n/mcp show NAME\n/mcp set NAME PRE_CONFIG\n/mcp auth NAME\n/mcp logout NAME\n/mcp test NAME\n/mcp delete NAME";
+    result.mcp="/mcp list\n/mcp show NAME\n/mcp set NAME PRE_CONFIG\n/mcp auth NAME\n/mcp logout NAME\n/mcp test NAME\n/mcp delete NAME";
     result.vault = "/vault list\n/vault set NAME TOKEN\n/vault delete NAME";
     result.user =
       "/user list [RANGE]\n/user set USER_ID [role]\n/user delete USER_ID";
@@ -38,12 +33,11 @@ function availableCommands({ master = false, role, group = false }) {
     result.git =
       "/git setup [BRANCH [REMOTE_URL [TOKEN]]]\n/git changes\n/git sync MESSAGE";
     result.temp = "/temp status\n/temp cleanup";
-  }
-  if(admin){
     result.rules='/rules\n/rules set\n/rules set PRE_BLOCK\n/rules set PATH';
     result.file='/browse [DIR]\n/ls [PATH]\n/cat PATH\n/download PATH\n/upload PATH\n/edit PATH PRE_BLOCK\n/mv FROM TO\n/rm PATH';
   }
-  return result;
+  const sections = sectionsFor({ role, group });
+  return Object.fromEntries(Object.entries(result).filter(([name]) => sections.has(name)));
 }
 
 const descriptions = {
