@@ -55,7 +55,7 @@ This is not exactly-once execution. A crash after publishing but before acknowle
 
 ## Disabled agents and failures
 
-Tasks and schedules survive `/agent stop`. Due occurrences are stored but not dispatched while disabled; they carry `missedReason: "agent_disabled"` when offered after `/agent start`. The agent assesses whether a delayed action remains useful and should not blindly replay every missed cron occurrence.
+Tasks and schedules survive turning the agent off in [`/agent`](commands.md#agent-panel). Due occurrences are stored but not dispatched while disabled; they carry `missedReason: "agent_disabled"` when offered after it is turned on. The agent assesses whether a delayed action remains useful and should not blindly replay every missed cron occurrence.
 
 A technical failure returns processing firings to pending, marks affected queued firings failed, and sends a compact text notification in the task's own chat. It includes task ID, agent ID, schedule, missed count, explanation, and retry/delete commands. A cron task sends only its first failure notification until a successful processing resets the notification flag.
 

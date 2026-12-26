@@ -22,8 +22,6 @@ import { parseTarget, pagination, commandError } from "./contract.mjs";
 import { helpSections, helpMessages, resolveHelpSection } from "./help.mjs";
 import { createAccess } from "../access/scope.mjs";
 import { createAdministrativeCommands, range } from "./administrative.mjs";
-import { formatAgents } from "./agents-format.mjs";
-import { formatTasks } from "./tasks-format.mjs";
 import { cleanTemp } from "../files/cleanup.mjs";
 export { range };
 const fileNames = ["ls", "cat", "download", "upload", "rm", "mv", "edit"];
@@ -46,7 +44,7 @@ export function createCommands(deps) {
     }};
     try{
       const invitation=!lease&&!m.document&&!m.reply_to_message?.document&&(/^\/upload(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')||/^\/rules(?:@[\w]+)?\s+set\s*$/i.test(m.text??''));
-      await response.start({processing:!invitation&&!/^\/browse(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')});
+      await response.start({processing:!invitation&&!/^\/(?:browse|agent|task)(?:@[\w]+)?(?:\s|$)/i.test(m.text??'')});
       if(lease?.busy){await response.telegram.call(botId,'sendMessage',{chat_id:m.chat.id,text:'An upload for this invitation is already in progress.',reply_parameters:{message_id:m.message_id}});return true;}
       const input=lease?{...m,...lease.entry.command,reply_to_message:undefined}:m;
       return await createCommandRouter(scoped).handle(botId,input);
@@ -63,34 +61,10 @@ function createCommandRouter(deps) {
     telegram,
     config = {},
     scheduler,
-    setAgentState,
-    agentStatus = () => ({}),
-    clearContext,
     stopAgent,
   } = deps;
   const legacy = createAdministrativeCommands(deps),
     access = createAccess(db);
-  const taskDetails = (t) => {
-    const a = db.sql
-        .prepare("SELECT * FROM agents WHERE agentId=?")
-        .get(t.agentId),
-      f = db.sql
-        .prepare("SELECT * FROM task_firings WHERE taskId=?")
-        .all(t.taskId);
-    return {
-      ...t,
-      state: !db.getChat(a.botId, a.chatId).agentEnabled
-        ? "agent disabled"
-        : f.some((x) => x.state === "processing")
-          ? "processing"
-          : scheduler.queued.has(t.taskId)
-            ? "queued"
-            : "waiting",
-      missed: f
-        .filter((x) => x.state === "pending" && (x.failed || x.missedReason))
-        .reduce((n, x) => n + x.count, 0),
-    };
-  };
   return {
     async handle(botId, m) {
       if(isMcpAuthReply(m,deps.mcpOAuth,botId))return handleMcpAuthReply({botId,message:m,db,telegram,mcpOAuth:deps.mcpOAuth,isBotAddress:deps.isBotAddress});
@@ -240,7 +214,7 @@ function createCommandRouter(deps) {
           const username = db.getBot(botId).username;
           await send(enabled
             ? `Your private agent is enabled. Message it here, or start a new inline query with @${username} in the chat where you want to publish a result.`
-            : `Use /agent start to enable your private agent. Then message it here, or start a new inline query with @${username} in the chat where you want to publish a result.`);
+            : `Open /agent and press Turn on to enable your private agent. Then message it here, or start a new inline query with @${username} in the chat where you want to publish a result.`);
           return true;
         }
         if (section === "help") {
@@ -324,43 +298,9 @@ function createCommandRouter(deps) {
           return true;
         }
         if (section === "agent")
-          return await handleAgent({
-            admin,
-            group,
-            parts,
-            db,
-            botId,
-            send,
-            requireAdmin,
-            requireLocal,
-            target,
-            clearContext,
-            m,
-            setAgentState,
-            agentStatus,
-            deps,
-            page,
-            scheduler,
-            taskDetails,
-          });
+          return await handleAgent({parts,db,botId,m,target,panels:deps.panels});
         if (section === "task")
-          return await handleTask({
-            parts,
-            db,
-            botId,
-            send,
-            requireAdmin,
-            requireLocal,
-            target,
-            clearContext,
-            m,
-            setAgentState,
-            agentStatus,
-            deps,
-            page,
-            scheduler,
-            taskDetails,
-          });
+          return await handleTask({parts,db,botId,m,target,scheduler,panels:deps.panels});
         if (section === "chat")
           return await handleChat({
             stopAgent,
@@ -372,14 +312,9 @@ function createCommandRouter(deps) {
             requireAdmin,
             requireLocal,
             target,
-            clearContext,
             m,
-            setAgentState,
-            agentStatus,
             deps,
             page,
-            scheduler,
-            taskDetails,
           });
         if (section === "owner") {
           requireAdmin();

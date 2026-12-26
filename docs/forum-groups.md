@@ -1,6 +1,6 @@
 # Forum groups
 
-A forum supergroup has one agent for the whole chat. Notes, model, context, scheduled tasks and the operational queue are shared across topics. New forums are passive until a manager, admin or owner runs `/agent start`. The bot still records received history while the agent is disabled. Converting a connected supergroup into a forum, or back, preserves its agent and data.
+A forum supergroup has one agent for the whole chat. Notes, model, context, scheduled tasks and the operational queue are shared across topics. New forums are passive until a manager, admin or owner presses **Turn on** in [`/agent`](commands.md#agent-panel). The bot still records received history while the agent is disabled. Converting a connected supergroup into a forum, or back, preserves its agent and data.
 
 ## Topic identity and delivery
 
@@ -46,6 +46,6 @@ Topic service events update saved history and the registry without triggering th
 
 Each topic has independent two-minute / ten-message loud mode and pending `historyGap`. An assembled album counts once in its topic. All topics still share the ten-event operational queue, including button events. Scheduler and interagent events retain their separate treatment. A gap is reported only on a suitable event in its topic, including multiple hints when a batch spans topics.
 
-On forum disable, topic loud timers reset and pending gaps merge into one ordinary-chat gap. On re-enable, an ordinary loud bucket or gap moves to General. Model context is preserved. To refresh an existing model session with the new tool descriptions and developer instructions after upgrading, use `/agent clear` or administrator `/agent clear *`.
+On forum disable, topic loud timers reset and pending gaps merge into one ordinary-chat gap. On re-enable, an ordinary loud bucket or gap moves to General. Model context is preserved. To refresh an existing model session with the new tool descriptions and developer instructions after upgrading, use **Clear** in `/agent` or the administrator's **Clear all** in its chat list.
 
 Topic administration tools and private-chat topic mode are outside this feature. See [agent contract](agent-contract.md), [message events](message-events.md) and [messaging](messaging.md).

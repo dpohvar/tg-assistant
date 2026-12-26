@@ -12,7 +12,7 @@ test('controller guest reads are isolated and all three address modes reject com
 });
 test('retained guest handles survive context clear and controller restart without model replay',async t=>{
   const f=guestFixture(t);await f.receive();const id=f.batches[0].events[0].guestRequestId;
-  await f.c.receive('b',{message:{message_id:20,date:1,from:{id:1},chat:{id:1,type:'private'},text:'/agent clear'}});await f.c.idle();
+  await f.ui.command(f.c,'Clear');assert.match(f.ui.text(),/Context cleared/);await f.c.idle();
   const fresh=f.c.lifecycle.scope(f.db.agent('b',1));assert.equal((await f.c.invoke(fresh,'read',{guestRequestId:id})).messages[0].text,'@bot hello');
   f.c.close();await f.c.idle();const calls=[],batches=[];
   const c=createController({db:f.db,telegram:{call:async(_bot,method,args)=>{calls.push({method,args});return {inline_message_id:'after-restart'};}},agent:{run:async(_scope,events)=>batches.push(events)}});

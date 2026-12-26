@@ -45,7 +45,7 @@ test('master ownership assignment reports both owners; the same owner reports no
 test('ordinary, ephemeral and command messages are observed once; strangers in private are not',async t=>{
   const f=fixture(t),chat={id:GROUP,type:'supergroup'};
   await f.controller.receive('b',f.message(2,'hello',chat));
-  await f.controller.receive('b',f.message(2,'/agent status',chat,{message_id:0,ephemeral_message_id:5,receiver_user:{id:42}}));
+  await f.controller.receive('b',f.message(2,'/agent',chat,{message_id:0,ephemeral_message_id:5,receiver_user:{id:42}}));
   await f.controller.receive('b',f.message(3,'/help'));
   await f.controller.receive('b',f.message(99,'/help'));
   assert.deepEqual(f.of('observe').map(([bot,m])=>[bot,m.chat.id,m.from.id]),[['b',GROUP,2],['b',GROUP,2],['b',3,3]]);
@@ -62,7 +62,7 @@ test('group migration reports the old and new chat IDs',async t=>{
 });
 test('commands are answered while a menu request hangs',{timeout:10000},async t=>{
   const f=fixture(t,{menus:({db,telegram})=>createCommandMenus({db,telegram,now:()=>NOW})});
-  await f.controller.receive('b',f.message(1,'/agent status'));
+  await f.controller.receive('b',f.message(1,'/chat info'));
   assert(f.calls.some(c=>c.method==='sendMessage'&&c.args.chat_id===1));
 });
 test('a controller without the service makes no menu calls',async t=>{

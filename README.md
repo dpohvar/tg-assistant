@@ -26,7 +26,7 @@ npm run service:alpine_status -- /absolute/path/config.json
 npm run service:alpine_stop -- /absolute/path/config.json
 ```
 
-Register and manage bots using the [master bot](docs/master-bot.md). Manage each bot's agents, access, rules, tasks, and files using [child-bot commands](docs/commands.md). New groups and supergroups are passive until `/agent start`; channels remain passive destinations. [Forum groups](docs/forum-groups.md) use one agent across all topics, with topic-aware messages, history and listening.
+Register and manage bots using the [master bot](docs/master-bot.md). Manage each bot's agents, access, rules, tasks, and files using [child-bot commands](docs/commands.md). New groups and supergroups are passive until someone authorized presses **Turn on** in `/agent`; channels remain passive destinations. [Forum groups](docs/forum-groups.md) use one agent across all topics, with topic-aware messages, history and listening.
 
 ## Documentation
 
@@ -37,4 +37,4 @@ Register and manage bots using the [master bot](docs/master-bot.md). Manage each
 - [Security and privacy](docs/security.md)
 - [Development archive](docs/dev/index.md)
 
-After updating the application, use `/agent clear *` when existing agents need refreshed service instructions. Follow the [upgrade procedure](docs/operations.md) for backups and database migrations.
+After updating the application, use **Clear all** in `/agent` → **All chats** when existing agents need refreshed service instructions. Follow the [upgrade procedure](docs/operations.md) for backups and database migrations.

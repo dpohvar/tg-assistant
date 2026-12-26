@@ -9,14 +9,9 @@ export async function handleChat({
   requireAdmin,
   requireLocal,
   target,
-  clearContext,
   m,
-  setAgentState,
-  agentStatus,
   deps,
   page,
-  scheduler,
-  taskDetails,
 }) {
   const action = parts.shift() ?? "info";
   if (action === "list") {
@@ -45,7 +40,7 @@ export async function handleChat({
   if (!c) throw syntaxError("Chat not found.");
   if (action === "leave") {
     if (c.chatType === "private")
-      throw syntaxError("Use /agent stop for a private chat.");
+      throw syntaxError("A private chat cannot be left. Turn its agent off in /agent.");
     await send("Leaving the chat and deleting its dialog data. The wiki is retained.");
     await stopAgent(botId, id);
     return true;

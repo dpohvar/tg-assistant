@@ -42,81 +42,70 @@ The controller owns these lists. It replaces or removes lists set through BotFat
 
 ## Ephemeral group commands
 
-Agent control adds `/agent cancel [AGENT_ID]`, `/agent context [AGENT_ID]` and `/agent compact [AGENT_ID]`. Context/compact always require admin/owner; local cancel uses stop's private/group roles, and explicit IDs require admin/owner. Long-operation responses edit a confirmed acknowledgement on its original ordinary or ephemeral route. See [agent control](agent-control.md) for ordering, pause, native evidence and recovery.
-
 Commands published for groups carry Telegram's `is_ephemeral` flag. An ephemeral command and its controller replies are visible only to the invoking user and bot. Client command lists can refresh with a delay; early attempts may still arrive as ordinary messages. Explicit `/command@BotName` addressing worked before short commands refreshed in the Desktop probe. Unregistered commands do not automatically become ephemeral. See [command menus](#command-menus) for which commands each person is shown.
 
 Fast commands send their result directly. After five seconds without a response, a delayed command displays `Processing…` and edits that message on completion. Commands issuing an attachment invitation never schedule processing; invitations are fresh messages and are never edited. Non-administrator bots have a 15-second native window for a new reply, so delayed completion uses an existing private acknowledgement. Already-expired private commands are acknowledged without executing their operation. A failed private response is logged and acknowledged without replaying the command or falling back to a public group reply. Shutdown and bot removal cancel pending response sessions. Ordinary incoming commands keep their ordinary response route.
 
-In addition to controller commands and upload invitations, `/say` delivers hidden correspondence to the enabled group agent, including for participants without an application role. It uses free-form text/formatting instead of the administrative argument grammar and exposes a prepared private response for agent editing/deletion. It grants no extra priority or permissions and does not open public listening. Other unmatched ephemeral messages, edits and callbacks remain excluded from ordinary history and agent delivery. Controller-owned `/browse` callbacks and upload invitations are supported separately. React widgets can mount recipient-only views from an ordinary group callback; the agent `send` tool does not offer arbitrary private interactive messages. See [hidden correspondence](ephemeral.md), [widgets](widgets.md) and [verification](dev/ephemeral-command-verification.md).
+In addition to controller commands and upload invitations, `/say` delivers hidden correspondence to the enabled group agent, including for participants without an application role. It uses free-form text/formatting instead of the administrative argument grammar and exposes a prepared private response for agent editing/deletion. It grants no extra priority or permissions and does not open public listening. Other unmatched ephemeral messages, edits and callbacks remain excluded from ordinary history and agent delivery. Controller-owned `/browse`, `/agent` and `/task` callbacks and upload invitations are supported separately. React widgets can mount recipient-only views from an ordinary group callback; the agent `send` tool does not offer arbitrary private interactive messages. See [hidden correspondence](ephemeral.md), [widgets](widgets.md) and [verification](dev/ephemeral-command-verification.md).
 
-## Agent lifecycle
-
-| Command | Access | Result |
-|---|---|---|
-| `/agent`, `/agent status` | Local | Current chat status |
-| `/agent status AGENT_ID`, `/agent status in CHAT_ID` | Admin | Selected agent/chat status, including a chat without an agent |
-| `/agent start` | Local | Enable the current chat's agent |
-| `/agent start in CHAT_ID` | Admin | Enable a connected chat's agent |
-| `/agent stop`, `/agent clear` | Local | Stop or reset the current agent |
-| `/agent stop AGENT_ID`, `/agent clear AGENT_ID` | Admin | Stop or reset the selected agent |
-| `/agent stop in CHAT_ID`, `/agent clear in CHAT_ID` | Admin | Stop or reset the selected chat's agent |
-| `/agent stop *`, `/agent clear *` | Admin | Stop or reset all existing agents of this bot |
-| `/agent list [RANGE]` | Admin | List agents, oldest first, including disabled agents |
-
-Start accepts the current chat or `in CHAT_ID`, not an agent ID or `*`. A target after `in` is required. New groups/supergroups are passive; their received history is stored while the agent is disabled. An authorized first private conversation may enable its agent automatically; an explicit stop requires `/agent start` to resume.
-
-Stop disables triggers and loud mode, drops the pending operational queue, and waits for active work, including subagents, before removing the context. Scheduled items removed from the queue are recorded as missed with `agent_disabled`. Agent identity, model, notes, history, tasks, and shared wiki/Git remain. Start does not interrupt an in-progress stop. Clear waits for active work, resets context and instructions, retains the queue, and does not change enabled state. See [Agents](agents.md), [Message events](message-events.md), and [Scheduler](scheduler.md).
-
-Status shows agent ID when present, enabled mode, execution state and queue size; only Admin sees the model. Agent lists format agent IDs as code and chat types/group IDs as italic text. They show username or title and enabled mode without exposing other private chat IDs.
-
-## Model selection
-
-All forms require Admin. A selected chat must already have an agent.
-
-| Command | Result |
-|---|---|
-| `/agent model [AGENT_ID]`, `/agent model in CHAT_ID` | Current or selected model and effort |
-| `/agent model default` | Model and effort default for new agents |
-| `/agent model set MODEL_NAME [EFFORT]` | Change the current agent |
-| `/agent model set AGENT_ID MODEL_NAME [EFFORT]`, `/agent model set in CHAT_ID MODEL_NAME [EFFORT]` | Change a selected agent |
-| `/agent model set * MODEL_NAME [EFFORT]` | Change all existing agents, including disabled ones |
-| `/agent model set default MODEL_NAME [EFFORT]` | Change only the default for new agents |
-| `/agent effort [AGENT_ID\|in CHAT_ID\|default]` | Show the selected effort |
-| `/agent effort set [AGENT_ID\|in CHAT_ID\|*\|default] EFFORT` | Change the selected effort |
-| `/agent models` | Runtime model names in code formatting and supported efforts; `(hidden)` marks hidden catalog models and underline marks the recommended effort |
-
-The model and effort must be supported by the runtime catalog, including its hidden entries. A listed model is not a guarantee of access or successful inference. Omitting effort when changing a model retains the saved effort and rejects an incompatible combination. If a migrated setting is unresolved, the catalog recommendation is selected. Bulk updates validate every target before changing any of them. Changes apply next turn without interrupting work or clearing context. Changing existing agents does not change the default; changing the default does not update existing agents. `unresolved` means the controller has not yet determined a concrete value; it is not a selectable effort. See [Agents](agents.md).
-
-## Inter-agent message log
-
-All forms require Admin. The default selects the current chat; records are newest first, so the default page contains its newest 10 records. Retention is seven days.
-
-```text
-/agent messages [RANGE]
-/agent messages [RANGE] agent AGENT_ID
-/agent messages [RANGE] from agent AGENT_ID
-/agent messages [RANGE] to agent AGENT_ID
-/agent messages [RANGE] chat CHAT_ID
-/agent messages [RANGE] from chat CHAT_ID
-/agent messages [RANGE] to chat CHAT_ID
-```
-
-Use one filter. `from`/`to` select sender/recipient, independent of where the command is invoked. Without direction, both incoming and outgoing records match. Entries show `FROM_AGENT → TO_AGENT`, ISO date/time and message text. Long output is truncated. A connected chat without an agent or matching messages returns an empty result; unknown targets are errors. Viewing does not start an agent. Delivery semantics are in [Messaging](messaging.md).
-
-## Scheduled tasks
+## Agent panel
 
 | Command | Access | Result |
 |---|---|---|
-| `/task`, `/task list [RANGE]` | Local | Current agent's tasks |
-| `/task list [RANGE] in CHAT_ID`, `/task list [RANGE] agent AGENT_ID` | Admin | Selected agent's tasks |
-| `/task show TASK_ID`, `/task retry TASK_ID`, `/task delete TASK_ID` | Local for the current chat; Admin for another chat | Show, retry, or delete an individual task |
-| `/task retry *`, `/task delete *` | Local | All current chat tasks |
-| `/task retry * in CHAT_ID`, `/task delete * in CHAT_ID` | Admin | All selected chat tasks |
+| `/agent` | Local | Open the panel for the current chat's agent |
+| `/agent AGENT_ID` | Admin, unless the agent belongs to the current chat | Open the panel for the selected agent |
 
-An individual task ID identifies its agent: do not add a target. Here `*` means tasks of one chat, never all bot agents. Bulk operations snapshot existing tasks, need no confirmation, and report successful/skipped counts and errors. Task lists show ID as code, execution time or cron/timezone in italic, state/missed count, description in bold and instruction text as pre; output can be truncated. Tasks can be listed/deleted in passive chats.
+The command opens one interactive message. Its buttons replace the former subcommands. In a group that supports [ephemeral commands](#ephemeral-group-commands), only the caller sees the panel. If Telegram delivers the command as an ordinary group message, the panel is an ordinary message too: everyone can read it, but only the caller can press its buttons.
 
-Retry requires an enabled agent and does not enable it. It does not duplicate queued/processing events; a task with nothing missed or failed cannot be retried. A cron retry submits one combined missed event while retaining its schedule. Delete removes the task and future cron firings. Task creation belongs to agent scheduler tools, not these Telegram commands. See [Scheduler](scheduler.md) for ordering, recovery, and missed-event behavior.
+The card is a table with buttons inside its cells:
+
+| Row | Content | Access |
+|---|---|---|
+| Status | Enabled/off, execution state, **Turn on** / **Turn off**, and **Resume** while the agent is paused after cancellation | Local |
+| Queue | Waiting chat items out of ten | Local |
+| Model | One button for each model; `✓` marks the current one and **More…** adds the catalog's hidden models | Admin |
+| Effort | Efforts supported by the current model | Admin |
+| Context | Last known usage and **Compact** for Admin; **Clear** for everyone with access | Local |
+
+Below the table are **Cancel work**, **Tasks**, **Messages** (Admin), **💬 All chats** (Admin) and 🔄, which refreshes the card. The card does not refresh itself while the agent works.
+
+- **Turn on** enables the agent and creates it if necessary. New groups and supergroups are passive; their received history is stored while the agent is disabled. An authorized first private conversation may enable its agent automatically. After an explicit **Turn off**, the agent stays disabled until **Turn on**.
+- **Turn off** disables triggers and loud mode, drops the waiting queue, and waits for active work, including subagents, before removing the context. Scheduled items removed from the queue are recorded as missed with `agent_disabled`. Agent identity, model, notes, history, tasks, and shared wiki/Git remain. An agent cannot be turned on until it has stopped.
+- **Clear** waits for active work, then resets context and instructions. It retains the queue and does not change the enabled state.
+- **Cancel work** and **Compact** report progress in a separate message, which survives closing the panel. See [agent control](agent-control.md).
+
+**Turn off**, **Clear**, deletion and every mass action ask for confirmation. See [Agents](agents.md), [Message events](message-events.md), and [Scheduler](scheduler.md).
+
+### All chats
+
+**💬 All chats** lists connected chats by name: 🟢 enabled with its model, ⚪ disabled, ➖ without an agent. Open a chat to get the same card for it. Numeric IDs of other private chats are not shown. Channels appear only if they have an agent. **Stop all** and **Clear all** affect the agents that existed when the confirmation was shown. **Model for all** changes all existing agents, including disabled ones. **Default model** changes only the setting for new agents.
+
+### Model and effort
+
+Buttons come from the runtime catalog, which is cached for ten minutes. The card opens before the catalog arrives and fills in these rows afterwards. A listed model is not a guarantee of access or successful inference.
+
+A press applies the setting to the next turn without interrupting work or clearing context. If the new model does not support the saved effort, the model's recommended effort is selected and the panel says so. A mass effort change is rejected as a whole if any agent's model does not support the effort. A chat without an agent has no model of its own: its card shows the defaults, and the choice becomes available after **Turn on**. See [Agents](agents.md).
+
+### Messages between agents
+
+**Messages** shows records of the selected agent, newest first, five per page, filtered by **All**, **From** or **To**. Each entry shows sender, recipient, ISO date and text; long text is shortened. Retention is seven days. Viewing does not start an agent. Delivery semantics are in [Messaging](messaging.md).
+
+### Panel lifetime and former subcommands
+
+Each user has one agent/task panel per bot. A new `/agent` or `/task` replaces the previous one. A panel expires after an hour without presses or on restart; then send the command again. Roles are checked on every press, including confirmations.
+
+Former subcommands such as `/agent stop` or `/task retry TASK_ID` no longer have any effect. They open the panel and name the replacement button. If the old command contains a valid agent or task ID, that agent or task is opened.
+
+## Task panel
+
+| Command | Access | Result |
+|---|---|---|
+| `/task` | Local | Open the current chat's scheduled tasks |
+| `/task TASK_ID` | Local for the current chat; Admin for another chat | Open one task |
+
+The list shows description, time or cron schedule with its timezone, and the missed count. Open a task to see its state, instruction and ID, and to use **Retry** or **Delete**. A long instruction is shortened. **Retry all** and **Delete all** affect the tasks of the shown chat, never all agents of the bot, and report successes and errors. For Admin, **💬 All chats** opens the task list of another chat. Tasks can also be viewed and deleted while the agent is disabled.
+
+Retry requires an enabled agent and does not enable it. It is available only when something was missed or failed and is not already queued or processing. A cron retry submits one combined missed event while retaining its schedule. Delete removes the task and future cron firings. Tasks are created through agent scheduler tools, not Telegram commands. See [Scheduler](scheduler.md) for ordering, recovery, and missed-event behavior.
 
 ## Chats and group triggers
 
@@ -130,7 +119,7 @@ Retry requires an enabled agent and does not enable it. It does not duplicate qu
 | `/triggers` | Manager or higher, group only | Current trigger phrases, each as code |
 | `/triggers set [TRIGGER …]` | Manager or higher, group only | Replace the phrases; no phrases clears them |
 
-Chat lists/details hide other private chat IDs, using agent identity where available. Details include connection, type/title, agent state and available Telegram permissions. Leave removes that dialogue's history, context, notes, queue, tasks and related state, while preserving shared files/wiki/Git. It is not valid for a private chat; use stop there. Connecting a bot to a new chat is a Telegram action.
+Chat lists/details hide other private chat IDs, using agent identity where available. Details include connection, type/title, agent state and available Telegram permissions. Leave removes that dialogue's history, context, notes, queue, tasks and related state, while preserving shared files/wiki/Git. It is not valid for a private chat; turn the agent off in `/agent` there. Connecting a bot to a new chat is a Telegram action.
 
 At most 200 trigger phrases are accepted, each 2–50 characters with no newline. Use code/spoiler formatting for a phrase containing spaces, for example `/triggers set` followed by the inline-code phrase `Hello Assistant`. Matching ignores case and requires non-letter boundaries. Triggers remain while disabled and editing them does not enable the agent. See [Agents](agents.md) and [Channels and discussions](channels-and-discussions.md).
 
@@ -225,7 +214,7 @@ Vault values are shared with agents of this bot through `vault_get`, never retur
 
 OAuth callback replies are service input, excluded from agent history and best-effort deleted. Their quoted `/mcp auth NAME` command must belong to the same user/chat and must not be edited. Both login completion and logout refresh agents after active work while retaining context. MCP replacement/deletion removes local OAuth credentials; logout does not remove static headers or necessarily revoke the external account grant.
 
-In [forum groups](forum-groups.md), command replies and downloads stay in the invoking topic. `/agent start` enables one agent for the entire forum; topic changes do not create separate agents.
+In [forum groups](forum-groups.md), command replies and downloads stay in the invoking topic. **Turn on** in `/agent` enables one agent for the entire forum; topic changes do not create separate agents.
 
 ## Programmable widgets
 

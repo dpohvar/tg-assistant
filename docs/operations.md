@@ -87,7 +87,7 @@ node test/manual/command-menus-inspect.mjs /path/to/config.json
 
 It prints one JSON line per non-empty list: bot, scope, chat or user ID, language and command names. It calls only `getMyCommands`, opens the database read-only and does not migrate it, so it can also run before an upgrade while the service is working. The output contains chat and user IDs; keep it private.
 
-Enable Guest Mode for the desired child bot through BotFather and verify `getMe.supports_guest_queries` before testing mentions outside member chats. The controller subscribes to `guest_message`; there is no new guest configuration block or automatic personal-agent creation. Upgrade applies the additive schema-17 migration and preserves existing widgets. Restart retains guest request handles and local publication receipts, without replaying unanswered model work. Existing Codex contexts can keep old developer instructions; use explicit `/agent clear` where an instruction refresh is required. No context reset is automatic. See [Guest Mode](guest-mode.md) for supported output and live-check limits.
+Enable Guest Mode for the desired child bot through BotFather and verify `getMe.supports_guest_queries` before testing mentions outside member chats. The controller subscribes to `guest_message`; there is no new guest configuration block or automatic personal-agent creation. Upgrade applies the additive schema-17 migration and preserves existing widgets. Restart retains guest request handles and local publication receipts, without replaying unanswered model work. Existing Codex contexts can keep old developer instructions; use **Clear** in `/agent` where an instruction refresh is required. No context reset is automatic. See [Guest Mode](guest-mode.md) for supported output and live-check limits.
 
 Edit `config.json`, starting from [config.example.json](../config.example.json):
 
@@ -187,7 +187,7 @@ The controller explicitly disables Codex shell snapshots for model sessions, inc
 1. Stop the service, confirm shutdown, and take a recoverable backup.
 2. Update to the reviewed code revision and run `npm ci` and `npm test`; run native reader tests where their dependencies are installed.
 3. Start using the same config and inspect status/logs. Database migrations run automatically in a transaction before Telegram events are accepted.
-4. After instruction or tool-contract changes, use Admin `/agent clear *` in each child bot, or clear selected agents. Clear waits for current work and retains queued input, history, notes, files and tasks. A resumed native session alone is not a replacement for resetting stale instructions.
+4. After instruction or tool-contract changes, use Admin **Clear all** in `/agent` → **All chats** of each child bot, or clear selected agents. Clear waits for current work and retains queued input, history, notes, files and tasks. A resumed native session alone is not a replacement for resetting stale instructions.
 5. Complete bounded live runtime/tool probes appropriate to the upgrade.
 
 The current schema is **23**. Migration records prevent reapplying completed migrations; a database newer than the controller supports is rejected. Do not delete/recreate the database to resolve migration failure: diagnose the cause and retry. Old code must not open the upgraded database. Return to old code only with its pre-upgrade database/files backup; there is no in-place reverse migration. For details see [Storage](storage.md). `/rules set` clears contexts itself; MCP set/delete waits for current work and refreshes the App Server while preserving context, so those changes do not require a manual clear.
@@ -203,6 +203,8 @@ agent_failed {"code":"agent_failed","stage":"turn_wait","codexErrorInfo":"httpCo
 ```
 
 A version warning alone does not establish the cause. Check the deployed Git revision and obtain a new diagnostic line after a test message. `service:alpine_start` is idempotent: it does not reload an already running process after `git pull`. Use explicit `service:alpine_stop` followed by `service:alpine_start` with the same config, confirm the new PID, and retry. Repeated context clearing does not fix provider, process or protocol errors.
+
+`codex_rpc_timeout` at stage `thread_resume` means that a saved session did not open within five minutes. The controller asks Codex not to return earlier turns, but Codex still reads the whole session file. After a restart every agent reopens its session on its next event. If one agent repeatedly fails here, **Clear** in its `/agent` panel starts a new session and removes the old one.
 
 `mcp_preflight` runs even without registered MCP servers. `mcp_config_failed` with a process exit can mean Codex itself failed to load its configuration. An `unknown configuration field` error is categorized as `invalid_configuration`: the controller starts Codex with `--strict-config`, so unsupported fields prevent startup. Back up the dedicated Codex configuration and remove the specifically named incompatible field, preserving authentication and other settings. For example, Codex 0.162.1 rejects `tui.daemon_auto_start`; removing that assignment, whether inside `[tui]` or written as a dotted key, restores configuration loading. The controller does not automatically edit private Codex configuration or disable strict validation.
 

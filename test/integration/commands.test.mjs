@@ -19,7 +19,7 @@ test('private child start explains inline activation without creating or enablin
   const calls=[],commands=createCommands({db,config:{},setAgentState:()=>assert.fail('Start is guidance, not activation'),telegram:{call:async(_b,_m,args)=>calls.push(args)}});
   for(const text of ['/start','/start inline']){
     await commands.handle('b',{message_id:1,chat:{id:1,type:'private'},from:{id:1},text});
-    assert.match(calls.at(-1).text,/\/agent start/);assert.doesNotMatch(calls.at(-1).text,/Unknown command/);
+    assert.match(calls.at(-1).text,/Open \/agent and press Turn on/);assert.doesNotMatch(calls.at(-1).text,/Unknown command/);
     assert.equal(db.agent('b',1),null);
   }
   const count=calls.length;
@@ -44,15 +44,4 @@ test('sensitive private commands in a group are handled without reaching agent h
   const calls = [], commands = createCommands({ db, config: { dataDir: root }, telegram: { call: async (_bot, method) => { calls.push(method); return {}; } } });
   assert.equal(await commands.handle('b', { message_id: 1, chat: { id: -1, type: 'group' }, from: { id: 1 }, text: '/git setup main https://example.com/wiki.git placeholder-secret' }), true);
   assert.deepEqual(calls, ['sendMessage', 'deleteMessage']);
-});
-
-test('agents formats IDs/types and public chat IDs with pagination',async t=>{
- const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});
- db.saveChat('b',{id:1,type:'private',first_name:'Person',username:'person'});db.ensureAgent('b',1);
- db.saveChat('b',{id:-2,type:'group',title:'Group 😀'});db.ensureAgent('b',-2);
- const replies=[];const router=createCommands({db,config:{},telegram:{call:async(_b,_m,a)=>replies.push(a)}});
- await router.handle('b',{message_id:1,chat:{id:1,type:'private'},from:{id:1},text:'/agent list'});
- const r=replies.at(-1);assert.match(r.text,/^1-2 \/ 2\n/);assert.match(r.text,/@person/);assert.match(r.text,/Group 😀 -2/);
- const formatted=r.entities.map(e=>[e.type,r.text.slice(e.offset,e.offset+e.length)]);assert.equal(formatted.filter(e=>e[0]==='code').length,2);assert.ok(formatted.some(e=>e[0]==='italic'&&e[1]==='-2'));assert.ok(!formatted.some(e=>e[0]==='italic'&&e[1]==='1'));
- await router.handle('b',{message_id:2,chat:{id:1,type:'private'},from:{id:1},text:'/agent list 2'});assert.match(replies.at(-1).text,/^2-2 \/ 2\n/);
 });

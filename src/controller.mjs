@@ -54,6 +54,7 @@ import {createEphemeralStore} from './ephemeral/store.mjs';
 import {createEphemeralMessages} from './ephemeral/messages.mjs';
 import {createSayEvents} from './ephemeral/events.mjs';
 import {createBrowse} from './browse/service.mjs';
+import {createControlPanel} from './panels/control.mjs';
 import {createDocumentFetcher} from './files/document.mjs';
 import {createAgentControl} from './agents/control.mjs';
 import {updateControlReply} from './commands/replies.mjs';
@@ -458,7 +459,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
     onBotAdded: id => { deleting.delete(id); mcpOAuth.allowBot(id); gate.held.delete(id); config.onBotAdded?.(id); },
     onBotRemoved: async id => {
       commands.close(id);
-      browse.close(id);
+      browse.close(id);panels.close(id);
       inlineAvatars.forget(id);
       for(const a of db.sql.prepare('SELECT agentId FROM agents WHERE botId=?').all(id))inline?.disableOwner(id,a.agentId,'bot_removed');
       for(const a of db.sql.prepare('SELECT * FROM agents WHERE botId=?').all(id))await widgets?.removeOwner(a);
@@ -531,7 +532,9 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
     enqueue:(scope,event,admit)=>{scopes.set(scope.agentId,lifecycle.scope(scope));if(gate.held.has(scope.botId))queue.setPaused(scope.agentId,true);return queue.enqueue(scope.agentId,event,'guest',admit);}});
   const widgetReady=guest.recover().catch(onError).then(()=>widgets?.recover().catch(onError)).then(()=>inlineEvents.drain());
   sayEvents=createSayEvents({db,store:ephemeralStore,messages:ephemeralMessages,telegram,queue,assertCurrent,onError,isUnavailable:(botId,chatId)=>lifecycle.closed||deleting.has(botId)||isStopping(botId,chatId),resolveScope:record=>{const scope=lifecycle.scope(record);scopes.set(record.agentId,scope);if(gate.held.has(record.botId))queue.setPaused(record.agentId,true);return scope;}});
-  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},stopAgent, setAgentState, agentStatus: id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length}), updateRules, readRulesFile, clearContext, models: () => agent.models(), websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
+  const agentStatus = id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length,busy:Boolean(queue.agentJobs.get(id)?.size||agent.hasBackground?.(id))});
+  const panels = createControlPanel({db,telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models()});
+  const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, panels, stopAgent, updateRules, readRulesFile, websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
   for (const record of db.sql.prepare('SELECT * FROM agents').all()) {if(!db.getChat(record.botId,record.chatId).agentEnabled)queue.setHeld(record.agentId,'disabled',true);if(record.stopPending)finishStop(record);else if(record.contextResetPending)resetContext(record);}
   const ready=control.recover().then(()=>widgetReady);
   return {
@@ -563,7 +566,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
       if(update.edited_message&&isMcpAuthReply(update.edited_message,mcpOAuth,botId)){await commands.handle(botId,update.edited_message);return;}
       if(commandMessage)commandMenus.observe(botId,commandMessage);
       if (commandMessage && await commands.handle(botId, commandMessage)) return;
-      if(update.callback_query&&await browse.callback(botId,update.callback_query))return;
+      if(update.callback_query&&(await browse.callback(botId,update.callback_query)||await panels.callback(botId,update.callback_query)))return;
       if(privateRoute(commandMessage)||privateRoute(update.channel_post)){
         if(widgetEvents&&await widgetEvents(botId,update))return;
         return;
@@ -651,7 +654,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
       if (m.media_group_id) albums.add(`${botId}:${m.chat.id}:${topicIdOf(m)??0}:${m.media_group_id}`, { ...m, __botId: botId, __triggers:triggers }, trigger);
       else deliver(botId, [{...m,__triggers:triggers}], trigger);
     },
-    idle: async () => { do { await sayEvents.idle();await queue.idle();await control.idle(); await Promise.allSettled([...resets.values(),...stateStops.values(),...mcpRefreshes.values()]); } while (queue.jobs.size || resets.size || stateStops.size || mcpRefreshes.size); await sayEvents.idle();await browse.idle();await messageSerial.idle();await gate.idle();await widgetReady;await inline.idle();await widgets?.idle();await closing; },
-    close() { fileAbort.abort();browse.close();sayEvents.close();commands.close();inline.close();inlineAvatars.close();unobserveChat?.();websockets.shutdown(); for (const {timer} of actions.values()) clearInterval(timer); actions.clear(); albums.close(); scheduler.close(); queue.close(); lifecycle.close(); closing ??= Promise.allSettled([mcpOAuth.close(),agent.close?.(),widgets?.close(),control.close()]); },
+    idle: async () => { do { await sayEvents.idle();await queue.idle();await control.idle(); await Promise.allSettled([...resets.values(),...stateStops.values(),...mcpRefreshes.values()]); } while (queue.jobs.size || resets.size || stateStops.size || mcpRefreshes.size); await sayEvents.idle();await browse.idle();await panels.idle();await messageSerial.idle();await gate.idle();await widgetReady;await inline.idle();await widgets?.idle();await closing; },
+    close() { fileAbort.abort();browse.close();panels.close();sayEvents.close();commands.close();inline.close();inlineAvatars.close();unobserveChat?.();websockets.shutdown(); for (const {timer} of actions.values()) clearInterval(timer); actions.clear(); albums.close(); scheduler.close(); queue.close(); lifecycle.close(); closing ??= Promise.allSettled([mcpOAuth.close(),agent.close?.(),widgets?.close(),control.close()]); },
   };
 }

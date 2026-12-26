@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../../src/storage/database.mjs';
 import {createController} from '../../src/controller.mjs';
+import {withPanels} from '../helpers/panel.mjs';
 import {createFileCommands} from '../../src/commands/files.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,14 +12,15 @@ function fixture(t,run,respond){
  const db=openDatabase(':memory:');db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});
  const chat={id:-1,type:'supergroup',is_forum:true};db.saveChat('b',chat);
  let now=1000;const batches=[],calls=[];
- const c=createController({db,clock:()=>now,telegram:{call:async(_b,method,args)=>{calls.push({method,args});return method==='getChat'?{id:42,username:'test',active_usernames:['test']}:respond?.(method,args)??{};}},agent:{run:async(s,e)=>{batches.push(e);await run?.(batches.length,s,e);}}});
+ const ui=withPanels({call:async(_b,method,args)=>{calls.push({method,args});return method==='getChat'?{id:42,username:'test',active_usernames:['test']}:respond?.(method,args)??{};}});
+ const c=createController({db,clock:()=>now,telegram:ui.telegram,agent:{run:async(s,e)=>{batches.push(e);await run?.(batches.length,s,e);}}});
  t.after(async()=>{c.close();await c.idle();db.close();});
  const send=(id,topic=1,trigger=false,extra={})=>c.receive('b',{message:{message_id:id,date:100+id,chat,from:{id:1},...(topic>1?{message_thread_id:topic}:{}),text:trigger?'@test':'question',...(trigger?{entities:[{type:'mention',offset:0,length:5}]}:{}),...extra}});
- return {db,c,chat,batches,calls,send,advance:()=>now+=120001};
+ return {db,c,ui,chat,batches,calls,send,advance:()=>now+=120001};
 }
 test('forums are connected passively and start as one agent; service events do not dispatch',async t=>{
  const f=fixture(t);await f.send(1,4,true);assert.ok(f.db.getChat('b',-1));assert.equal(f.batches.length,0);assert.equal(f.calls.some(c=>c.method==='leaveChat'),false);
- await f.send(2,4,false,{text:'/agent start'});assert.equal(f.db.getChat('b',-1).agentEnabled,1);
+ await f.send(2,4,false,{text:'/agent'});assert.equal(f.calls.find(c=>c.method==='sendRichMessage').args.message_thread_id,4);await f.ui.press(f.c,'Turn on');assert.equal(f.db.getChat('b',-1).agentEnabled,1);
  await f.send(3,4,true,{text:'@test',forum_topic_edited:{name:'renamed'}});await f.c.idle();assert.equal(f.batches.length,0);
  await f.send(4,4,true);await f.c.idle();assert.equal(f.batches[0][0].topicId,4);
  await f.send(5,1,true);await f.c.idle();assert.equal(f.db.sql.prepare('SELECT count(*) n FROM agents').get().n,1);
@@ -69,8 +71,8 @@ test('topics tool uses history read access and stop/clear retain its registry',a
  await f.send(1,4,false,{forum_topic_created:{name:'Four'}});
  assert.equal((await f.c.invoke(scope,'topics',{})).topics[1].name,'Four');
  await assert.rejects(f.c.invoke(scope,'topics',{chatId:999}));
- await f.send(2,4,false,{text:'/agent stop'});await f.c.idle();assert.equal(f.db.sql.prepare('SELECT name FROM topics WHERE topicId=4').get().name,'Four');
- await f.send(3,4,false,{text:'/agent clear'});await f.c.idle();assert.equal(f.db.sql.prepare('SELECT name FROM topics WHERE topicId=4').get().name,'Four');
+ await f.send(2,4,false,{text:'/agent'});await f.ui.press(f.c,'Turn off');await f.ui.press(f.c,'Confirm');await f.c.idle();assert.equal(f.db.getChat('b',-1).agentEnabled,0);assert.equal(f.db.sql.prepare('SELECT name FROM topics WHERE topicId=4').get().name,'Four');
+ await f.ui.press(f.c,'Clear');await f.ui.press(f.c,'Confirm');await f.c.idle();assert.equal(f.db.sql.prepare('SELECT name FROM topics WHERE topicId=4').get().name,'Four');
 });
 
 test('native send mode observations merge pending topic gaps',async t=>{
@@ -91,7 +93,7 @@ test('pre-forum and edited historical buttons retain correct forum listening buc
 });
 test('formatted, syntax-error, rules and downloaded command replies target their invoking topic',async t=>{
  const f=fixture(t);f.db.ensureAgent('b',-1);
- await f.send(1,4,false,{text:'/agent list'});assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.ok(f.calls.at(-1).args.entities);
+ await f.send(1,4,false,{text:'/triggers set Bot'});await f.send(1,4,false,{text:'/triggers'});assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.ok(f.calls.at(-1).args.entities);
  await f.send(2,4,false,{text:'/agent nonsense'});assert.equal(f.calls.at(-1).args.message_thread_id,4);assert.equal(f.calls.at(-1).args.reply_parameters.message_id,2);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'tg-forum-file-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'b'));fs.writeFileSync(path.join(root,'b','test.txt'),'content');
  const call=async(_b,method,args)=>{f.calls.push({method,args});return {};};

@@ -67,7 +67,7 @@ test('a document replying to inline rules is not a rules upload',async t=>{
 test('help is a formatted English section index and detailed role-aware command guide',async t=>{
   const f=fixture(t); await f.send('/help');
   const index=f.calls.map(x=>x.text).join('\n');
-  assert.match(index,/\/help agent/); assert.match(index,/spoiler/); assert.doesNotMatch(index,/\/agent stop/);
+  assert.match(index,/\/help agent/); assert.match(index,/spoiler/); assert.doesNotMatch(index,/\/agent AGENT_ID/);
   assert.ok(f.calls[0].entities.some(x=>x.type==='code'));
   f.calls.length=0; await f.send('/help user');
   const users=f.calls.map(x=>x.text).join('\n');
@@ -75,13 +75,16 @@ test('help is a formatted English section index and detailed role-aware command 
   assert.match(users,/inherit/i);assert.match(users,/BotFather|Telegram administrator/i);
   assert.doesNotMatch(users,/[А-Яа-я]{3}/);
   f.calls.length=0; await f.send('/help agent',{from:{id:4}});
-  assert.doesNotMatch(f.calls.map(x=>x.text).join('\n'),/\/agent model|\/agent list|\/agent stop \*/);
+  assert.doesNotMatch(f.calls.map(x=>x.text).join('\n'),/\/agent AGENT_ID/);
 });
 test('long help stays complete, splits at entries and replies to the command',async t=>{
-  const f=fixture(t); await f.send('/help agent');
-  assert.ok(f.calls.length>1);
-  for(const x of f.calls){assert.ok(x.text.length<=4000);assert.equal(x.reply_parameters.message_id,8);assert.doesNotMatch(x.text,/truncated/);for(const e of x.entities)assert.ok(e.offset+e.length<=x.text.length);}
-  assert.match(f.calls.map(x=>x.text).join('\n'),/\/agent models/);
+  const f=fixture(t); await f.send('/help file');
+  assert.ok(f.calls.length);for(const x of f.calls)assert.equal(x.reply_parameters.message_id,8);
+  const commands=Array.from({length:80},(_,i)=>({syntax:`/cmd${i}`,description:`Entry ${i}. `+'word '.repeat(25)}));
+  const messages=helpMessages({long:{description:'Long section.',commands}},'long'),all=messages.map(x=>x.text).join('\n');
+  assert.ok(messages.length>1);
+  for(const x of messages){assert.ok(x.text.length<=4000);assert.doesNotMatch(x.text,/truncated/);for(const e of x.entities)assert.match(x.text.slice(e.offset,e.offset+e.length),/^\/cmd\d+$/);}
+  for(const c of commands)assert.ok(all.includes(c.description.trim()));
 });
 test('every role/chat and master help has complete descriptions and valid formatted chunks',()=>{
   for(const role of [undefined,'user','manager','admin','owner'])for(const group of [false,true])for(const master of [false,true]){

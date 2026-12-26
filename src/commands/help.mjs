@@ -11,18 +11,14 @@ function availableCommands({ master = false, role, group = false }) {
   // Syntax varies by role here; which sections exist is decided by the registry.
   const result = {};
   result.say='/say MESSAGE';
-  result.agent = "/agent status\n/agent start\n/agent stop\n/agent clear\n/agent cancel";
-  result.task =
-    "/task list [RANGE]\n/task show TASK_ID\n/task retry TASK_ID|*\n/task delete TASK_ID|*";
+  result.agent = '/agent';
+  result.task = '/task\n/task TASK_ID';
   result.chat = "/chat info" + (group ? "\n/chat leave" : "");
   result.triggers = "/triggers\n/triggers set [TRIGGER …]";
   if (admin) {
     result.widget='/widget list [RANGE]\n/widget list [RANGE] agent AGENT_ID\n/widget list [RANGE] in CHAT_ID\n/widget list [RANGE] all\n/widget show WIDGET_ID\n/widget delete WIDGET_ID\n/widget delete *\n/widget delete * agent AGENT_ID\n/widget delete * in CHAT_ID';
     result.ws = "/ws list [AGENT_ID|in CHAT_ID]\n/ws close CONNECTION_ID\n/ws delete CONNECTION_ID";
-    result.agent +=
-      "\n/agent context [AGENT_ID]\n/agent compact [AGENT_ID]\n/agent cancel AGENT_ID\n/agent status|stop|clear [AGENT_ID|in CHAT_ID]\n/agent stop|clear *\n/agent start in CHAT_ID\n/agent list [RANGE]\n/agent messages [RANGE] [(from|to) agent AGENT_ID|chat CHAT_ID]\n/agent model [AGENT_ID|in CHAT_ID|default]\n/agent model set [AGENT_ID|in CHAT_ID|*|default] MODEL_NAME [EFFORT]\n/agent effort [AGENT_ID|in CHAT_ID|default]\n/agent effort set [AGENT_ID|in CHAT_ID|*|default] EFFORT\n/agent models";
-    result.task +=
-      "\n/task list [RANGE] [agent AGENT_ID|in CHAT_ID]\n/task retry|delete * in CHAT_ID";
+    result.agent += '\n/agent AGENT_ID';
     result.chat +=
       "\n/chat list [RANGE]\n/chat info CHAT_ID\n/chat leave CHAT_ID";
     result.mcp="/mcp list\n/mcp show NAME\n/mcp set NAME PRE_CONFIG\n/mcp auth NAME\n/mcp logout NAME\n/mcp test NAME\n/mcp delete NAME";
@@ -75,44 +71,14 @@ const details = {
   '/usage all': 'Show lifetime usage summed across all child bots, including removed ones. No period option is accepted. Total from is the service collection start. Reply /usage to this report for the combined increase.',
   '/usage @BOT': 'Show lifetime input/output tokens, native image generation starts and generated file bytes for one bot. Total from is its collection start, not registration history before this feature. This bot is resolved by username; reports include the stable Telegram ID.',
   '/usage @BOT hours|days|months|years': 'Show lifetime totals and nonzero UTC calendar buckets, newest first: current hour plus 23 previous hours, current day plus 29 previous days, current month plus 11 previous months, or all recorded years. The open bucket is marked in progress. Truncation keeps complete blocks. This option requires one bot, not all.',
-  '/agent cancel': 'Interrupt current work and owned children, preserving context and pending events. Pause until the next accepted event or /agent start. Completed external effects are retained.',
-  '/agent cancel AGENT_ID': 'Cancel an agent of this bot. An explicit target requires admin or owner. Unknown interruption keeps the queue held.',
-  '/agent context [AGENT_ID]': 'Show the last root-context estimate, measurement time and control phase. Unknown values are explicit. Admin or owner only; does not create a thread or wake the queue.',
-  '/agent compact [AGENT_ID]': 'Queue native context compaction after current work and the admitted event prefix. Later events wait. Admin or owner only; no extra parameters and no preparation turn.',
-  '/agent status': 'Show the current chat’s agent ID, enabled/disabled mode, execution status and pending queue size. Admins also see the model. This does not start the agent; /agent is an alias.',
-  '/agent start': 'Enable the current chat’s agent. New groups and supergroups initially record history without an agent. Starting restores operation and exposes accumulated missed scheduled actions. It does not interrupt a stop still in progress.',
-  '/agent stop': 'Disable the current agent, stop triggers and loud mode, and discard its pending operational queue. Active work, including subagents, finishes before context removal. Agent ID, model, notes, history, schedules and shared files remain. Use /agent start to resume.',
-  '/agent clear': 'Reset the current agent’s context and reload instructions after active work, including subagents, finishes. Pending events wait for the reset. Enabled state, queue, notes, history, schedules and shared files remain. This is not a stop.',
-  '/agent status AGENT_ID': 'Show the selected agent’s state, queue size and model. The agent must belong to this bot. An explicit target requires admin or owner, even if it selects the current chat.',
-  '/agent status in CHAT_ID': 'Show the state of a connected chat, including one without an agent. Requires admin or owner; use the numeric Telegram chat ID from /chat list.',
-  '/agent stop AGENT_ID': 'Stop the selected agent using the same completion and data-retention rules as a local stop. Requires admin or owner. Restart it with /agent start in CHAT_ID.',
-  '/agent stop in CHAT_ID': 'Stop the selected connected chat’s agent. Requires admin or owner. History collection continues while a group agent is disabled; notes and schedules remain.',
-  '/agent clear AGENT_ID': 'Reset the selected agent after its active work finishes. Its queue waits; enabled state and durable data remain. Requires admin or owner.',
-  '/agent clear in CHAT_ID': 'Reset the selected connected chat’s agent without disabling it or discarding queued events. Requires admin or owner.',
-  '/agent stop *': 'Stop every existing agent of this bot, including those in private chats. Each finishes active work before its context is removed. Notes, history, schedules and files remain. Requires admin or owner; no confirmation is requested.',
-  '/agent clear *': 'Reset every existing agent of this bot after each agent’s active work finishes. Queues wait for the reset; agents retain enabled state, notes, history, schedules and files. Requires admin or owner.',
-  '/agent start in CHAT_ID': 'Enable the agent in a connected group, supergroup or authorized private chat. Requires admin or owner. Channels cannot have agents. Start accepts a chat target, not an agent ID or *.',
-  '/agent list [RANGE]': 'List this bot’s agents, oldest first, including disabled ones. Entries show agent ID, chat type, username/title and enabled state. Other private chat IDs are hidden. RANGE defaults to 1-10; 5 selects one row, 11-20 selects ten. Requires admin or owner.',
-  '/agent messages [RANGE]': 'Read the current chat’s inter-agent message log, newest first, retained for seven days. RANGE defaults to 1-10. Long message text may be truncated; select a single row for more room. Viewing the log does not start an agent. Requires admin or owner.',
-  '/agent messages [RANGE] [(from|to) agent AGENT_ID|chat CHAT_ID]': 'Filter the log by one agent or connected chat before pagination. Without from/to, include both incoming and outgoing messages; from selects the sender, to the recipient. Example: /agent messages 11-20 from agent a1. Records remain scoped to this bot. Requires admin or owner.',
-  '/agent model [AGENT_ID|in CHAT_ID|default]': 'Read the model and effort for the current agent, selected agent/chat, or default for new agents. Requires admin or owner.',
-  '/agent model set [AGENT_ID|in CHAT_ID|*|default] MODEL_NAME [EFFORT]': 'Choose a model and optional effort. Without effort, retain the saved effort and reject unsupported combinations. * changes all existing agents atomically; default changes only future agents. Applies next turn without interruption or context reset. Requires admin or owner.',
-  '/agent effort [AGENT_ID|in CHAT_ID|default]': 'Read the saved effort for the current agent, a selected agent/chat, or the default for new agents. Requires admin or owner.',
-  '/agent effort set [AGENT_ID|in CHAT_ID|*|default] EFFORT': 'Choose a supported effort. * changes all existing agents atomically; default changes only future agents. Applies next turn. Requires admin or owner.',
-  '/agent models': 'List runtime models and supported efforts, underlining the runtime recommendation. Requires admin or owner.',
-  '/task list [RANGE]': 'List the current chat’s tasks with ID, time or cron/timezone, state, missed count, description and full instruction. /task is an alias. RANGE defaults to 1-10. Listing does not enable a stopped agent; long output may be truncated.',
-  '/task list [RANGE] [agent AGENT_ID|in CHAT_ID]': 'List tasks of another agent or connected chat. Example: /task list 11-20 in -123. Requires admin or owner. The target belongs to this bot; a passive chat without tasks returns an empty list.',
-  '/task show TASK_ID': 'Show one task’s complete stored details. The task ID determines its chat, so do not append a target. Local permissions suffice for the current chat; another chat requires admin or owner.',
-  '/task retry TASK_ID': 'Queue a missed or failed action for another attempt. Its agent must be enabled. Already queued/processing actions are not duplicated, and a task with nothing missed cannot be retried. Retrying may repeat effects completed before a failure.',
-  '/task retry *': 'Retry all eligible missed/failed tasks in the current chat. The agent must be enabled. A cron task submits one combined missed event and keeps its schedule. Reports successful/skipped counts; * means this chat only.',
-  '/task delete TASK_ID': 'Remove one task and future scheduled firings without confirmation. This does not undo effects already performed. The task ID identifies the chat; another chat requires admin or owner.',
-  '/task delete *': 'Delete all tasks currently present in this chat without confirmation. Includes recurring schedules. Does not delete tasks of other agents; works even when the local agent is disabled.',
-  '/task retry * in CHAT_ID': 'Retry all eligible missed/failed tasks of the selected connected chat. Requires admin or owner and an enabled target agent. Does not retry tasks across all bot chats.',
-  '/task delete * in CHAT_ID': 'Delete all tasks in the selected connected chat without confirmation. Requires admin or owner. Tasks in other chats remain; an active action’s already completed effects are not undone.',
+  '/agent': 'Open an interactive panel for this chat’s agent: turn it on or off, cancel its work, clear its context and open its tasks. Admins also choose the model and effort, see context usage, compact it, read messages between agents and reach every other chat. Turning off and clearing ask for confirmation. In groups only you see the panel.',
+  '/agent AGENT_ID': 'Open the same panel for the selected agent of this bot. Requires admin or owner for another chat.',
+  '/task': 'Open an interactive list of this chat’s scheduled tasks. Open a task to read its instruction, retry a missed action or delete it. Deleting and mass actions ask for confirmation. Retrying may repeat effects completed before a failure.',
+  '/task TASK_ID': 'Open one task. A task of another chat requires admin or owner.',
   '/chat info': 'Show current chat identity, type/title, connection and available Telegram permissions, plus agent ID and state when present. /chat is an alias. This does not create or enable an agent.',
   '/chat list [RANGE]': 'List connected chats ordered by numeric chat ID. Use these IDs with explicit-target commands. Other private chat IDs are hidden, with agent identity used instead. RANGE defaults to 1-10. Requires admin or owner.',
   '/chat info CHAT_ID': 'Inspect another connected chat and its agent ID/state when present. Requires admin or owner. Private-chat identifiers follow privacy restrictions; this command does not read the chat’s history.',
-  '/chat leave': 'Make the bot leave this non-private chat. Deletes its history, context, notes, queue, tasks and related state; shared wiki/Git files remain. Requires manager or higher. No confirmation is requested. In private chats use /agent stop.',
+  '/chat leave': 'Make the bot leave this non-private chat. Deletes its history, context, notes, queue, tasks and related state; shared wiki/Git files remain. Requires manager or higher. No confirmation is requested. In private chats turn the agent off in /agent.',
   '/chat leave CHAT_ID': 'Leave a selected connected non-private chat and delete its chat-specific data. Requires admin or owner. Shared bot files and Git remain. Adding the bot again creates a fresh chat record.',
   '/triggers': 'Show current group trigger phrases, one code-formatted phrase per line. Does not enable a disabled agent. Mentions and replies remain separate built-in triggers.',
   '/triggers set [TRIGGER …]': 'Replace the complete phrase list; no phrases clears it. Up to 200 phrases, each 2-50 characters with no newline. Put a spaced phrase in code or spoiler. Matching ignores case and requires no letter immediately on either side.',
@@ -165,11 +131,6 @@ const details = {
 
 // Expand forms with different effects instead of making users decode alternatives.
 const expansions = {
-  '/agent status|stop|clear [AGENT_ID|in CHAT_ID]': ['status','stop','clear'].flatMap(a=>[`/agent ${a} AGENT_ID`,`/agent ${a} in CHAT_ID`]),
-  '/agent stop|clear *': ['/agent stop *','/agent clear *'],
-  '/task retry TASK_ID|*': ['/task retry TASK_ID','/task retry *'],
-  '/task delete TASK_ID|*': ['/task delete TASK_ID','/task delete *'],
-  '/task retry|delete * in CHAT_ID': ['/task retry * in CHAT_ID','/task delete * in CHAT_ID'],
   '/bot owner [set] @BotName [USER_ID]': ['/bot owner @BotName','/bot owner set @BotName USER_ID'],
   '/bot delete @BotName [BOT_ID [all]]': ['/bot delete @BotName','/bot delete @BotName BOT_ID','/bot delete @BotName BOT_ID all'],
   '/git setup [BRANCH [REMOTE_URL [TOKEN]]]': ['/git setup','/git setup BRANCH [REMOTE_URL [TOKEN]]'],

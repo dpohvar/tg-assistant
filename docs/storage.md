@@ -35,6 +35,10 @@ Creation saves an uncertain intent before calling Telegram and confirms it after
 
 [`/browse`](commands.md#interactive-file-browser) sessions, clipboard paths, confirmations, invitations and media buffers are RAM-only, separate from history/widgets. One session per bot/user expires after an idle hour or restart. A replacement message retains cache and active work. The media cache stores up to 64 MiB of prepared bytes and observed Telegram file IDs. No cache files enter bot directories/archives. Unknown delivery disables affected controls until a new browse; no effects are replayed on restart.
 
+## Panel sessions
+
+[`/agent`](commands.md#agent-panel) and [`/task`](commands.md#task-panel) panel sessions, confirmations and the ten-minute model catalog cache are RAM-only. One session per bot/user expires after an idle hour or restart. Panels are not saved in message history. Progress messages of cancellation and compaction keep durable [control metadata](agent-control.md#overflow-and-recovery).
+
 ## Message history
 
 See [usage accounting](#usage-accounting) for separate numerical monitoring data.

@@ -45,14 +45,14 @@ test('ordinary and unrelated publication transports stay ordinary',async()=>{
   assert.equal(telegram.calls[0].args.ephemeral_message_parameters,undefined);assert.equal(telegram.calls.at(-1).args.ephemeral_message_parameters,undefined);
 });
 test('a rejected ephemeral response never falls back to public delivery',async t=>{
-  const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});let starts=0;
-  const calls=[],router=createCommands({db,config:{},clock:()=>100000,setAgentState:()=>{starts++;return 'Enabled';},telegram:{call:async(_b,method,args)=>{calls.push({method,args});throw new Error('expired');}}});
-  assert.equal(await router.handle('b',ephemeral({text:'/agent start'})),true);assert.equal(starts,1);assert.equal(calls.length,1);assert(calls.every(c=>c.args.ephemeral_message_parameters));
+  const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});
+  const calls=[],router=createCommands({db,config:{},clock:()=>100000,telegram:{call:async(_b,method,args)=>{calls.push({method,args});throw new Error('expired');}}});
+  assert.equal(await router.handle('b',ephemeral({text:'/triggers set Bot'})),true);assert.deepEqual(JSON.parse(db.getChat('b',-100).triggers),['Bot']);assert.equal(calls.length,1);assert(calls.every(c=>c.args.ephemeral_message_parameters));
 });
 test('an expired private command is terminal and does not mutate state or poison polling',async t=>{
-  const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});let changes=0;
-  const router=createCommands({db,config:{},clock:()=>200000,setAgentState:()=>changes++,telegram:{call:()=>assert.fail('expired reply')}});
-  assert.equal(await router.handle('b',ephemeral({text:'/agent start'})),true);assert.equal(changes,0);
+  const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.saveChat('b',{id:-100,type:'supergroup'});
+  const router=createCommands({db,config:{},clock:()=>200000,telegram:{call:()=>assert.fail('expired reply')}});
+  assert.equal(await router.handle('b',ephemeral({text:'/triggers set Bot'})),true);assert.deepEqual(JSON.parse(db.getChat('b',-100).triggers??'[]'),[]);
 });
 test('closing a command response cancels its timer and rejects late private output',async()=>{
   const telegram=transport(),timers=timer(),reply=createCommandReply({telegram,botId:'b',message:ephemeral(),now:()=>100000,timers});
@@ -62,8 +62,8 @@ test('closing a command response cancels its timer and rejects late private outp
 });
 test('closing a bot invalidates in-flight command responses',async t=>{
   const db=openDatabase(':memory:');t.after(()=>db.close());db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});let release;
-  const held=new Promise(resolve=>release=resolve),telegram=transport(),router=createCommands({db,clock:()=>100000,config:{},telegram,models:async()=>held});
-  const work=router.handle('b',ephemeral({text:'/agent models'}));await new Promise(resolve=>setImmediate(resolve));router.close('b');release(['model']);await work;assert.equal(telegram.calls.length,0);
+  const held=new Promise(resolve=>release=resolve),telegram=transport(),router=createCommands({db,clock:()=>100000,config:{},telegram,updateRules:async()=>held});
+  const work=router.handle('b',ephemeral({text:'/rules set BLOCK',entities:[{type:'pre',offset:11,length:5}]}));await new Promise(resolve=>setImmediate(resolve));router.close('b');release(['model']);await work;assert.equal(telegram.calls.length,0);
 });
 
 for(const kind of ['message','edited_message','callback_query','quoted-private'])test(`deferred ephemeral ${kind} never reaches ordinary history or agent delivery`,async t=>{

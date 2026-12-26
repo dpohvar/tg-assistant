@@ -67,7 +67,7 @@ export class Scheduler {
     this.db.sql.prepare("UPDATE task_firings SET missedReason='agent_cancelled' WHERE taskId=? AND state='pending'").run(taskId);this.queued.delete(taskId);
   }
   retry(taskId) {
-    if (!this.enabled(this.task(taskId)?.agentId)) throw new Error('Agent is disabled. Use /agent start first.');
+    if (!this.enabled(this.task(taskId)?.agentId)) throw new Error('Agent is disabled. Turn it on in /agent first.');
     if (this.queued.has(taskId) || this.db.sql.prepare("SELECT 1 FROM task_firings WHERE taskId=? AND state='processing'").get(taskId)) throw new Error('Event is being processed.');
     if (!this.db.sql.prepare("SELECT 1 FROM task_firings WHERE taskId=? AND state='pending' AND (failed=1 OR missedReason IS NOT NULL)").get(taskId)) throw new Error('No missed event is available to retry.');
     this.retries.add(taskId); this.offer(taskId);

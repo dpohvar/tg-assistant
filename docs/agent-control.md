@@ -2,15 +2,17 @@
 
 [Wiki home](index.md) · [Agents](agents.md) · [Commands](commands.md) · [Agent tools](agent-contract.md)
 
-## Commands
+## Controls
 
-| Command | Access | Behavior |
+These controls are in the [`/agent` panel](commands.md#agent-panel).
+
+| Control | Access | Behavior |
 | --- | --- | --- |
-| `/agent context [AGENT_ID]` | Admin/owner even without an ID | Read the last root-context token estimate, measurement time and control phase. Does not create a thread or wake work. |
-| `/agent compact [AGENT_ID]` | Admin/owner | Compact an existing enabled agent after active work and the already admitted queue prefix. Later arrivals wait. No extra arguments or preparation turn. |
-| `/agent cancel [AGENT_ID]` | Current private chat: user+; current group: manager+. An explicit ID always requires admin/owner. | Interrupt current compute work and owned children/commands, preserve its thread and pending input, and pause dispatch. |
+| **Context** row | Admin/owner, even for the current chat | Read the last root-context token estimate, its age and compaction state. Does not create a thread or wake work. |
+| **Compact** | Admin/owner | Compact an existing enabled agent after active work and the already admitted queue prefix. Later arrivals wait. |
+| **Cancel work** | Current private chat: user+; current group: manager+; another chat: admin/owner | Interrupt current compute work and owned children/commands, preserve its thread and pending input, and pause dispatch. |
 
-Targets belong to this bot. These actions do not accept `*`, `in CHAT_ID` or `default`. Cancellation never creates an agent or enables a disabled one. Repeated cancellation is safe. The next accepted event from any source wakes a cancel-pause only after interruption is confirmed. Existing queued events, status reads and startup recovery of old scheduled events do not wake it. `/agent start` explicitly releases a cancel-pause, while unknown/active maintenance holds remain effective.
+Cancel and compact report their progress by editing a separate message sent beside the panel, on the same ordinary or ephemeral route. Cancellation never creates an agent or enables a disabled one. Repeated cancellation is safe. The next accepted event from any source wakes a cancel-pause only after interruption is confirmed. Existing queued events, status reads and startup recovery of old scheduled events do not wake it. **Resume** explicitly releases a cancel-pause, while unknown/active maintenance holds remain effective.
 
 Cancellation preserves completed Telegram sends, filesystem changes and other effects. The next real batch receives `agent_cancelled` with interrupted work/turn IDs before ordinary events; the notice alone does not trigger work. Do not replay consumed requests blindly. Interrupted scheduled work remains explicitly retryable; it is not acknowledged successful or automatically repeated. Delegated origins receive `agent_error` with `error:"agent_cancelled"`.
 
@@ -51,7 +53,7 @@ The ten-entry limit counts waiting chat items: ordinary messages, separate edits
 
 Evicted ordinary messages/edits/albums remain in saved history and set `historyGap` for the next suitable event of that chat/topic, including private chats. Evicted `/say` edits its own confirmed prepared private reply to `Request was removed from the queue because newer messages arrived. Please send it again.` It creates no ordinary gap/public fallback, and duplicate delivery cannot revive it. An evicted grouped ordinary callback restores only its own unchanged group, preserving current text, other groups and permits. Controller `closed` clears only after confirmed restoration. Deleted/replaced/ambiguous or uncertain targets are not blindly edited. Ungrouped, inline and widget buttons have separate behavior.
 
-Control intent, pause, native evidence and continuation submission state are durable. The ordinary queue remains RAM-only. ACK is not completion. Definitive failure does not automatically retry compaction. Missing/ambiguous native completion or launch evidence holds the queue as unknown, including after restart; an absent fresh in-memory session does not prove old work stopped. Inspect status/context. Explicit clear/stop can retire the owning context; start does not override unknown or maintenance holds.
+Control intent, pause, native evidence and continuation submission state are durable. The ordinary queue remains RAM-only. ACK is not completion. Definitive failure does not automatically retry compaction. Missing/ambiguous native completion or launch evidence holds the queue as unknown, including after restart; an absent fresh in-memory session does not prove old work stopped. Inspect the `/agent` panel. An explicit **Clear** or **Turn off** can retire the owning context; **Turn on** and **Resume** do not override unknown or maintenance holds.
 
 Windows native servers join an unnamed Job Object before initialization; kill-on-close and accounting provide termination evidence. Failed ownership prevents model startup. Windows uses the existing .NET Framework compiler. See [Microsoft Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Linux requires `python3` and `/proc`: an App Server supervisor becomes a child subreaper before spawning the native process. It kills and reaps all descendants, including detached double-forked commands, before confirming cancellation. Failed supervision prevents startup; missing evidence remains unknown. See [Linux child subreapers](https://www.man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html). See development verification for actual platform coverage.
 

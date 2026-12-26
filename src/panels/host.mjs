@@ -23,7 +23,9 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
   const sweep=()=>{for(const s of sessions.values())if(!s.busy&&now()-s.touched>=PANEL_TTL)dispose(s);};
   const timer=setInterval(sweep,60000);timer.unref?.();
   const confirmed=(s,m,chatId,ephemeral)=>m&&positive(m.ephemeral_message_id??m.message_id)&&m.chat?.id===chatId&&m.from?.id===db.getBot(s.botId)?.telegramId&&(!ephemeral||m.receiver_user?.id===s.userId);
-  async function publish(s){
+  // `keep` is for a background redraw that only adds content: buttons the user already
+  // sees stay valid, so a press made while the redraw arrives is not rejected.
+  async function publish(s,{keep=false}={}){
     const view=s.view;
     const promise=(view.tail??Promise.resolve()).catch(noop).then(async()=>{
       assert(s);if(s.view!==view)return;
@@ -53,6 +55,7 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
           throw error;
         }
       }
+      if(keep)for(const [data,action] of view.actions)actions.set(data,action);
       view.revision=revision;view.actions=actions;view.meta=meta;
       if(result&&typeof result==='object')observe(s,view,result);
     });
@@ -60,7 +63,7 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
     return promise.catch(error=>{
       // A confirmed API rejection had no effect, so the section may ask for one redraw
       // without its optional part. Never do this for an unknown transport outcome.
-      if(error.panelRetry&&s.active&&s.view===view&&!closed)return publish(s);
+      if(error.panelRetry&&s.active&&s.view===view&&!closed)return publish(s,{keep});
       throw error;
     });
   }

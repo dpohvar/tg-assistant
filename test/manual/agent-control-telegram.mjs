@@ -32,7 +32,7 @@ const timer=setTimeout(()=>abort.abort(),1800000),watch=setInterval(async()=>{
   if(fs.existsSync(path.join(dir,'stop'))){abort.abort();return;}
   const a=db.agent(botId,credentials.ownerId);if(!a)return;
   if(state.longRequested&&!state.longReady){const temp=path.join(config.botsDir,botId,'.temp',a.agentId);if(['root','child'].every(name=>fs.existsSync(path.join(temp,name+'.ready')))){
-   state.longReady=true;controller.queue.setHeld(a.agentId,'acceptance-prefix',true);for(let i=0;i<10;i++)controller.queue.enqueue(a.agentId,{eventType:'message',messageId:100000+i,textPlain:`Synthetic queue fixture ${i}; ignore this item. The newest correction is authoritative.`},'chat');save();await send('Both native commands are running. Send /agent cancel here, then send: corrected: send exactly Correction verified. and finish; do not restart earlier work.');event('native_long_ready');
+   state.longReady=true;controller.queue.setHeld(a.agentId,'acceptance-prefix',true);for(let i=0;i<10;i++)controller.queue.enqueue(a.agentId,{eventType:'message',messageId:100000+i,textPlain:`Synthetic queue fixture ${i}; ignore this item. The newest correction is authoritative.`},'chat');save();await send('Both native commands are running. Press Cancel work in /agent here, then send: corrected: send exactly Correction verified. and finish; do not restart earlier work.');event('native_long_ready');
   }}
   const phase=controller.control.status(a.agentId).phase;if(state.longReady&&phase==='paused'&&!state.cancelConfirmed){state.cancelConfirmed=true;const temp=path.join(config.botsDir,botId,'.temp',a.agentId);state.stoppedTicks=['root','child'].map(name=>fs.readFileSync(path.join(temp,name+'.tick'),'utf8'));save();event('cancel_confirmed',{threadRetained:!!db.agent(botId,credentials.ownerId).threadId,pending:controller.queue.pending(a.agentId)});}
  }catch(e){fail(e);}finally{watchBusy=false;}
@@ -61,10 +61,10 @@ async function receive(update){
   }
   await controller.receive(botId,{message:{...m,text:instruction,entities:undefined}});event('native_request',{action});return;
  }
- if(cb&&cb.data!=='[control]a'&&cb.data!=='[control]b')return;
+ const panel=!!cb?.data?.startsWith('cp:');if(cb&&!panel&&cb.data!=='[control]a'&&cb.data!=='[control]b')return;
  await controller.receive(botId,update);
  if(text.startsWith('corrected:')){state.corrected=true;controller.queue.setHeld(a.agentId,'acceptance-prefix',false);save();event('correction_admitted');}
- if(cb){state.callbacks++;if(state.callbacks===1){const g=db.agent(botId,state.groupId);for(let i=0;i<10;i++)controller.queue.enqueue(g.agentId,{eventType:'message',messageId:200000+i,textPlain:'Synthetic overflow fixture; ignore.'},'chat');await controller.queue.idleActive(g.agentId);state.buttonReopened=!!db.getMessage(botId,state.groupId,state.buttonMessage)?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data;event('button_eviction',{reopened:state.buttonReopened});}else event('button_reaccepted');save();}
+ if(cb&&!panel){state.callbacks++;if(state.callbacks===1){const g=db.agent(botId,state.groupId);for(let i=0;i<10;i++)controller.queue.enqueue(g.agentId,{eventType:'message',messageId:200000+i,textPlain:'Synthetic overflow fixture; ignore.'},'chat');await controller.queue.idleActive(g.agentId);state.buttonReopened=!!db.getMessage(botId,state.groupId,state.buttonMessage)?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data;event('button_eviction',{reopened:state.buttonReopened});}else event('button_reaccepted');save();}
  if(/^\/say(?:@dpohvar_test_pub_bot)?\s/.test(text)&&m.ephemeral_message_id!==undefined){const g=db.agent(botId,state.groupId);state.sayReceived=true;for(let i=0;i<10;i++)controller.queue.enqueue(g.agentId,{eventType:'message',messageId:300000+i,textPlain:'Synthetic overflow fixture; ignore.'},'chat');await controller.queue.idleActive(g.agentId);save();event('say_overflow',{privateEdits:state.privateEvictionEdits});}
 }
 try{
@@ -74,7 +74,7 @@ try{
  db=openDatabase(path.join(dir,'controller.sqlite'));db.registerBot({botId,telegramId:me.id,username:me.username,ownerId:me.id});db.setRole(botId,credentials.ownerId,'admin');for(const chat of [privateChat,group]){db.saveChat(botId,chat);db.ensureAgent(botId,chat.id);}
  agent=new CodexAgent({db,config});const original=agent.run.bind(agent);agent.run=(...args)=>{state.modelTurns++;save();event('model_turn',{number:state.modelTurns});return original(...args);};
  controller=createController({db,config,agent,telegram,onError:fail});await controller.ready;state.readyAt=Date.now();state.groupTitle=group.title;save();event('ready',{run,stateFile:path.join(dir,'state.json')});
- await send(`Agent-control acceptance ${run} is ready. Send /ctest begin here. Wait for Control test ready., then /agent context and /agent compact. After Context compacted., send /ctest long. Further instructions follow after both commands start. Stop anytime with /ctest stop. Test lifetime: 30 minutes.`);
+ await send(`Agent-control acceptance ${run} is ready. Send /ctest begin here. Wait for Control test ready., then open /agent, check the Context row and press Compact. After Context compacted., send /ctest long. Further instructions follow after both commands start. Stop anytime with /ctest stop. Test lifetime: 30 minutes.`);
  while(!abort.signal.aborted){polling=true;const updates=await call('getUpdates',{...(offset===undefined?{}:{offset}),timeout:10,allowed_updates:['message','callback_query']});for(const update of updates){await receive(update).catch(fail);offset=update.update_id+1;}save();}
 }catch(e){if(!abort.signal.aborted){fail(e);process.exitCode=1;}}
 finally{

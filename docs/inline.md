@@ -1,6 +1,6 @@
 # Inline agent results
 
-Inline mode lets a user type `@bot query` in Telegram and choose a prepared result to publish in that chat. The controller routes the request to the user's existing, enabled private-chat agent. It does not create or enable an agent; without one, the inline header offers **Open bot**. In the bot's private chat, `/start` and `/start inline` explain how to enable the agent with `/agent start` and begin a new inline query. Opening the bot does not enable the agent automatically; existing access restrictions still apply.
+Inline mode lets a user type `@bot query` in Telegram and choose a prepared result to publish in that chat. The controller routes the request to the user's existing, enabled private-chat agent. It does not create or enable an agent; without one, the inline header offers **Open bot**. In the bot's private chat, `/start` and `/start inline` explain how to enable the agent with **Turn on** in `/agent` and begin a new inline query. Opening the bot does not enable the agent automatically; existing access restrictions still apply.
 
 Telegram supplies query text, the invoking user, an opaque pagination offset and sometimes `chat_type`. It does not supply text entities, attachments, reply context, destination chat ID or history. The model event therefore contains no destination address:
 
