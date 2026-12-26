@@ -1,5 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
+const DAY = 86400000;
+export function tempStats(root, now = Date.now()) {
+  const result = { files: 0, bytes: 0, expired: 0, expiredBytes: 0 };
+  const walk = file => {
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat || stat.isSymbolicLink()) return;
+    if (stat.isDirectory()) { for (const name of fs.readdirSync(file)) walk(path.join(file, name)); return; }
+    result.files++; result.bytes += stat.size;
+    if (stat.mtimeMs < now - DAY) { result.expired++; result.expiredBytes += stat.size; }
+  };
+  walk(path.join(root, '.temp'));
+  return result;
+}
 export function cleanTemp(root, now = Date.now()) {
   const errors = [];
   if (process.platform === 'linux') {
@@ -14,7 +27,7 @@ export function cleanTemp(root, now = Date.now()) {
             const child = openDirectory(file);
             try { walkPinned(child, logical); } finally { fs.closeSync(child); }
             try { fs.rmdirSync(file); } catch (error) { if (!['ENOTEMPTY', 'ENOENT'].includes(error.code)) throw error; }
-          } else if (stat.mtimeMs < now - 86400000) fs.unlinkSync(file);
+          } else if (stat.mtimeMs < now - DAY) fs.unlinkSync(file);
         } catch (error) { if (error.code !== 'ENOENT') errors.push(logical + ': deletion failed'); }
       }
     };
@@ -26,7 +39,7 @@ export function cleanTemp(root, now = Date.now()) {
   }
   const walk = dir => { if (!fs.existsSync(dir)) return; for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, e.name);
-    try { const stat = fs.lstatSync(file); if (stat.isDirectory()) { walk(file); if (!fs.readdirSync(file).length) fs.rmdirSync(file); } else if (stat.mtimeMs < now - 86400000) fs.unlinkSync(file); }
+    try { const stat = fs.lstatSync(file); if (stat.isDirectory()) { walk(file); if (!fs.readdirSync(file).length) fs.rmdirSync(file); } else if (stat.mtimeMs < now - DAY) fs.unlinkSync(file); }
     catch { errors.push(path.relative(root, file) + ': deletion failed'); }
   } };
   if (fs.existsSync(path.join(root, '.temp')) && !fs.lstatSync(path.join(root, '.temp')).isSymbolicLink()) walk(path.join(root, '.temp'));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanTemp } from '../../src/files/cleanup.mjs';
+import { cleanTemp, tempStats } from '../../src/files/cleanup.mjs';
 test('cleanup expires by mtime and does not follow symlinks', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-clean-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -26,4 +26,14 @@ test('Linux cleanup pins directories when a checked child is replaced with a sym
   };
   try { cleanTemp(root); } finally { fs.lstatSync = lstat; }
   assert.equal(swapped, true); assert.equal(fs.readFileSync(victim, 'utf8'), 'keep');
+});
+
+test('temporary totals separate files that cleanup would remove', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-stats-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(tempStats(root), { files: 0, bytes: 0, expired: 0, expiredBytes: 0 });
+  fs.mkdirSync(path.join(root, '.temp', 'a1'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.temp', 'a1', 'old'), 'old'); fs.writeFileSync(path.join(root, '.temp', 'fresh'), 'fresh');
+  fs.utimesSync(path.join(root, '.temp', 'a1', 'old'), new Date(0), new Date(0));
+  assert.deepEqual(tempStats(root), { files: 2, bytes: 8, expired: 1, expiredBytes: 3 });
 });

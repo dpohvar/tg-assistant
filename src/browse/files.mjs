@@ -6,6 +6,9 @@ import {BotFiles} from '../files/paths.mjs';
 import {zip} from './zip.mjs';
 
 export const MAX_BYTES=32*1024*1024,MAX_ENTRIES=2000;
+// One Telegram message carries at most EDIT_CHARS characters of a new text.
+export const PREVIEW_CHARS=3000,EDIT_CHARS=4096;
+const HEAD_BYTES=4*EDIT_CHARS+1;
 const fail=text=>{throw new Error(text);};
 const languages={js:'javascript',mjs:'javascript',cjs:'javascript',jsx:'javascript',ts:'typescript',tsx:'typescript',py:'python',json:'json',yml:'yaml',yaml:'yaml',toml:'toml',sh:'bash',bash:'bash',ps1:'powershell',html:'html',htm:'html',css:'css',sql:'sql',xml:'xml',java:'java',kt:'kotlin',c:'c',h:'c',cpp:'cpp',hpp:'cpp',cs:'csharp',go:'go',rs:'rust',rb:'ruby',php:'php',md:'markdown',ini:'ini'};
 const version=st=>[st.dev,st.ino,st.mode,st.size,st.mtimeNs,st.ctimeNs].join(':');
@@ -34,9 +37,25 @@ export class BrowseFiles {
     const relative=this.normalize(input);
     return this.at(relative,p=>{const st=fs.lstatSync(p,{bigint:true});if(!st.isFile()&&!st.isDirectory())fail('Not a regular file or directory.');return {path:relative,name:relative==='.'?'Root':path.posix.basename(relative),directory:st.isDirectory(),size:Number(st.size),mtime:st.mtime.toISOString(),version:version(st),identity:nodeIdentity(st)};});
   }
-  initial(input='.'){
-    const relative=this.normalize(input);
-    try{return this.info(relative).directory?relative:'.';}catch(error){if(['ENOENT','ENOTDIR'].includes(error.code))return '.';throw error;}
+  missing(input){try{this.info(input);return false;}catch(error){if(['ENOENT','ENOTDIR'].includes(error.code))return true;throw error;}}
+  // `nearest` falls back to the closest existing folder instead of the root.
+  initial(input='.',{nearest=false}={}){
+    let relative=this.normalize(input);
+    while(this.missing(relative))relative=nearest?path.posix.dirname(relative):'.';
+    return relative;
+  }
+  // An answer without a slash names a sibling; otherwise it is a path from the root.
+  resolve(answer,directory){
+    const value=String(answer).trim();if(!value)fail('Invalid file name.');
+    return value.includes('/')?this.normalize(value):this.normalize(join(directory,this.filename(value)));
+  }
+  makeParents(input){
+    const parts=this.normalize(input).split('/').slice(0,-1);
+    for(let i=1;i<=parts.length;i++){const p=parts.slice(0,i).join('/');if(this.missing(p))this.at(p,x=>fs.mkdirSync(x));else if(!this.info(p).directory)fail('A part of this path is a file.');}
+  }
+  create(input){
+    const target=this.normalize(input);if(target==='.'||!this.missing(target))fail('This name already exists.');
+    this.makeParents(target);this.writeAtomic(target,Buffer.alloc(0),null);
   }
   list(input){
     const relative=this.normalize(input);if(!this.info(relative).directory)fail('Not a directory.');
@@ -53,15 +72,20 @@ export class BrowseFiles {
     return entries.sort((a,b)=>Number(b.directory)-Number(a.directory)||(a.name<b.name?-1:a.name>b.name?1:0));
   }
   read(input){const info=this.info(input);if(info.directory)fail('Not a regular file.');if(info.size>MAX_BYTES)fail('File exceeds the 32 MiB browse limit.');const bytes=this.store.read(this.normalize(input));if(this.info(input).version!==info.version)fail('File changed while being read.');return bytes;}
+  head(input,limit){
+    return this.at(input,p=>{const fd=fs.openSync(p,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW??0));try{const bytes=Buffer.alloc(limit);let n=0,got;while(n<limit&&(got=fs.readSync(fd,bytes,n,limit-n,n)))n+=got;return bytes.subarray(0,n);}finally{fs.closeSync(fd);}});
+  }
   preview(input){
-    const info=this.info(input);if(info.directory||info.size>2048)return null;
-    let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(this.read(input));}catch(error){if(error instanceof TypeError)return null;throw error;}
+    const info=this.info(input);if(info.directory)return null;
+    const bytes=this.head(input,HEAD_BYTES),whole=bytes.length===info.size;
+    // `stream` tolerates a character cut by the read limit, but not in a complete file.
+    let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes,{stream:!whole});}catch(error){if(error instanceof TypeError||error.code==='ERR_ENCODING_INVALID_ENCODED_DATA')return null;throw error;}
     if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text))return null;
-    const lines=text.replace(/\r\n?/g,'\n').split('\n');
+    const chars=[...text.replace(/\r\n?/g,'\n')];
     let language=languages[path.posix.extname(info.name).slice(1).toLowerCase()];
     if(!language&&/^#!.*\bpython[\d.]*\b/.test(text))language='python';
     if(!language&&/^#!.*\b(?:ba|z|k)?sh\b/.test(text))language='bash';
-    return {text:lines.slice(0,50).join('\n'),truncated:lines.length>50,...(language?{language}:{})};
+    return {text:chars.slice(0,PREVIEW_CHARS).join(''),truncated:!whole||chars.length>PREVIEW_CHARS,editable:whole&&text.length<=EDIT_CHARS,...(language?{language}:{})};
   }
   image(input){
     const info=this.info(input);if(info.directory||info.size>10*1024*1024)return null;
@@ -123,6 +147,20 @@ export class BrowseFiles {
     const parents=this.parents(target);
     return {kind:'delete',source:target,sourceTree,parents,stamp:digest([sourceTree,parents]),conflict:true};
   }
+  async planMove(source,destination){
+    source=this.normalize(source);destination=this.normalize(destination);
+    if(source==='.'||source==='.temp')fail('This folder cannot be moved.');
+    const src=this.info(source);
+    if(destination===source)fail('It is already there.');
+    if(destination==='.')fail('Specify a file name.');
+    if(destination.startsWith(source+'/'))fail('A folder cannot be moved into itself.');
+    for(let p=path.posix.dirname(destination);p!=='.';p=path.posix.dirname(p))if(!this.missing(p)&&!this.info(p).directory)fail('A part of this path is a file.');
+    const dest=this.missing(destination)?null:this.info(destination);
+    if(dest?.directory)fail('A folder with this name already exists. To merge folders, use Copy and Paste.');
+    if(dest&&src.directory)fail('A folder cannot replace a file.');
+    const parents=this.parents(source,destination);
+    return {kind:'move',source,destination,conflict:Boolean(dest),parents,stamp:digest([src.version,dest?.version??null,parents])};
+  }
   writeAtomic(input,bytes,expected){
     const relative=this.normalize(input);
     this.store.withParent(relative,false,destination=>{
@@ -140,6 +178,13 @@ export class BrowseFiles {
   mkdir(input,expected){this.expect(input,expected);if(!expected)this.at(input,p=>fs.mkdirSync(p));}
   async apply(plan,{assert=()=>{}}={}){
     assert();
+    if(plan.kind==='move'){
+      let current;try{current=await this.planMove(plan.source,plan.destination);}catch(error){if(plan.conflict||error.code==='ENOENT')throw error;fail('Source or destination changed. Repeat the operation.');}
+      if(current.stamp!==plan.stamp)fail('Source or destination changed. Repeat the operation.');
+      assert();this.makeParents(plan.destination);
+      this.at(plan.source,from=>this.at(plan.destination,to=>fs.renameSync(from,to)));
+      return;
+    }
     const current=plan.kind==='copy'?await this.planCopy(plan.source,plan.target,{assert}):plan.kind==='delete'?await this.planDelete(plan.source,{assert}):await this.planUpload(plan.target,path.posix.basename(plan.destination),plan.bytes,{assert});
     if(current.stamp!==plan.stamp||current.destination!==plan.destination)fail('Source or destination changed. Repeat the operation and confirm again.');
     const parents={...plan.parents},destination=new Map((plan.destinationTree??[]).map(item=>[fileKey(item.path),item]));

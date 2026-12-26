@@ -17,20 +17,23 @@ async function fixture(t) {
 
 test('browse directories default to root without masking forbidden paths and filter protected entries',async t=>{
   const {root,files,write}=await fixture(t);write('wiki/a.txt','a');write('.git/config','secret');write('.temp/one/file','temp');
-  assert.equal(files.initial('missing'),'.');assert.equal(files.initial('wiki/a.txt'),'.');assert.equal(files.initial('wiki'),'wiki');
+  assert.equal(files.initial('missing'),'.');assert.equal(files.initial('wiki/a.txt'),'wiki/a.txt');assert.equal(files.initial('wiki/no/file.txt',{nearest:true}),'wiki');assert.equal(files.initial('wiki'),'wiki');
   assert.throws(()=>files.initial('../outside'));assert.throws(()=>files.initial('.git'));
   assert.deepEqual(files.list('.').map(x=>x.name),['.temp','wiki']);
   try{fs.symlinkSync(path.join(root,'wiki'),path.join(root,'link'),'junction');}catch(error){if(error.code==='EPERM')return;throw error;}
   assert.equal(files.list('.').some(x=>x.name==='link'),false);assert.throws(()=>files.info('link/a.txt'));
 });
 
-test('text preview respects whole-file byte limit and fifty logical lines with literal pre content',async t=>{
+test('text preview shows up to 3000 characters and marks what one message can replace',async t=>{
   const {files,write}=await fixture(t);
-  write('edge.py','x'.repeat(2048));assert.equal(files.preview('edge.py').text.length,2048);assert.equal(files.preview('edge.py').language,'python');
-  write('large.py','x'.repeat(2049));assert.equal(files.preview('large.py'),null);
-  write('many.js',Array.from({length:60},(_,i)=>`// ${i}`).join('\r\n'));
-  const preview=files.preview('many.js');assert.equal(preview.text.split('\n').length,50);assert.equal(preview.truncated,true);assert.equal(preview.language,'javascript');
+  write('edge.py','x'.repeat(3000));assert.deepEqual(files.preview('edge.py'),{text:'x'.repeat(3000),truncated:false,editable:true,language:'python'});
+  write('long.txt','ж'.repeat(4096));let preview=files.preview('long.txt');assert.equal(preview.text,'ж'.repeat(3000));assert.equal(preview.truncated,true);assert.equal(preview.editable,true);
+  write('longer.txt','x'.repeat(4097));assert.equal(files.preview('longer.txt').editable,false);
+  // A large file is cut inside a multibyte character and is still text.
+  write('huge.txt','a'+'😀'.repeat(200000));preview=files.preview('huge.txt');assert.equal(preview.text.startsWith('a😀'),true);assert.equal(preview.text.endsWith('😀'),true);assert.equal(preview.editable,false);
+  write('many.js',Array.from({length:60},(_,i)=>`// ${i}`).join('\r\n'));assert.equal(files.preview('many.js').text.split('\n').length,60);
   write('literal.txt','<script>&hello');assert.equal(files.preview('literal.txt').text,'<script>&hello');
+  write('empty.txt','');assert.equal(files.preview('empty.txt').editable,true);
   write('binary.txt',Buffer.from([0,1,255]));assert.equal(files.preview('binary.txt'),null);
 });
 
@@ -117,4 +120,34 @@ test('distinct large filesystem identities are not mistaken for copying a file i
     assert.equal(fs.readFileSync(path.join(root,'b.txt'),'utf8'),'source');
     await assert.rejects(files.planCopy('a.txt','a.txt'),/itself/);
   }finally{fs.lstatSync=lstat;}
+});
+
+test('a move renames, creates missing folders and confirms only file replacement',async t=>{
+  const {files,write,root}=await fixture(t),read=name=>fs.readFileSync(path.join(root,name),'utf8');
+  write('wiki/a.txt','a');write('wiki/b.txt','b');write('other/.hidden/x','h');
+  let plan=await files.planMove('wiki/a.txt','new/deep/c.txt');assert.equal(plan.conflict,false);await files.apply(plan);
+  assert.equal(read('new/deep/c.txt'),'a');assert.equal(fs.existsSync(path.join(root,'wiki/a.txt')),false);
+  plan=await files.planMove('new/deep/c.txt','wiki/b.txt');assert.equal(plan.conflict,true);assert.equal(read('wiki/b.txt'),'b');await files.apply(plan);assert.equal(read('wiki/b.txt'),'a');
+  await files.apply(await files.planMove('other','wiki/other'));assert.equal(read('wiki/other/.hidden/x'),'h');
+});
+
+test('a move rejects occupied names, itself, the root and protected places',async t=>{
+  const {files,write,root}=await fixture(t);write('a/x.txt','x');write('b/a/y.txt','y');write('c.txt','c');write('.temp/f','f');
+  for(const [from,to] of [['a','b/a'],['a','c.txt'],['c.txt','a'],['a','a/sub'],['a/x.txt','a/x.txt'],['.','z'],['.temp','z'],['c.txt','.git/config'],['c.txt','../out'],['c.txt','a/x.txt/deep'],['missing','z']])
+    await assert.rejects(files.planMove(from,to),undefined,from+' -> '+to);
+  assert.deepEqual(fs.readdirSync(root).sort(),['.temp','a','b','c.txt']);
+});
+
+test('a move stops when the source or the replaced file changed after planning',async t=>{
+  const {files,write,root}=await fixture(t);write('a.txt','a');write('b.txt','b');
+  let plan=await files.planMove('a.txt','b.txt');write('b.txt','changed');await assert.rejects(files.apply(plan),/changed/);assert.equal(fs.readFileSync(path.join(root,'b.txt'),'utf8'),'changed');
+  plan=await files.planMove('a.txt','c.txt');write('c.txt','late');await assert.rejects(files.apply(plan),/changed/);assert.equal(fs.readFileSync(path.join(root,'c.txt'),'utf8'),'late');
+});
+
+test('answers name a sibling or a path from the root, and new files never replace old ones',async t=>{
+  const {files,write,root}=await fixture(t);write('wiki/a.txt','a');
+  assert.equal(files.resolve(' b.txt ','wiki'),'wiki/b.txt');assert.equal(files.resolve('b.txt','.'),'b.txt');assert.equal(files.resolve('x/y.txt','wiki'),'x/y.txt');
+  for(const bad of ['','..','../x','a:b','x\ny','.git'])assert.throws(()=>files.resolve(bad,'wiki'));
+  files.create('x/y.txt');assert.equal(fs.readFileSync(path.join(root,'x/y.txt'),'utf8'),'');
+  assert.throws(()=>files.create('wiki/a.txt'),/exists/);assert.equal(fs.readFileSync(path.join(root,'wiki/a.txt'),'utf8'),'a');
 });
