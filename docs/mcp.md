@@ -6,7 +6,7 @@ Only HTTP(S) server configuration is supported. stdio processes, WebSocket MCP, 
 
 ## Configuration
 
-`/mcp set NAME PRE_CONFIG` completely replaces one entry. `NAME` is case sensitive and matches `[A-Za-z][A-Za-z0-9_-]{0,63}`. Supply the configuration in a Telegram pre entity in the same message as the command. Use one JSON object or TOML fragment, without an outer `mcpServers` object or `[mcp_servers.NAME]` section:
+`/mcp set NAME PRE_CONFIG` saves one entry. A new name is saved at once; an existing one is completely replaced after a confirmation in the panel. `NAME` is case sensitive and matches `[A-Za-z][A-Za-z0-9_-]{0,63}`. Supply the configuration in a Telegram pre entity in the same message as the command. Use one JSON object or TOML fragment, without an outer `mcpServers` object or `[mcp_servers.NAME]` section:
 
 ```toml
 url = "https://example.com/mcp"
@@ -70,7 +70,7 @@ The controller checks the caller's current role, original command sender/chat/me
 
 One pending attempt is allowed per connection. A new auth command replaces it; the pending attempt expires after ten minutes and does not survive application restart. Existing credentials remain until a successful login replaces them. Failed or denied login does not authorize a connection. Login completion refreshes agents at the existing idle boundary without clearing context.
 
-`/mcp logout NAME` cancels pending login and removes the connection's local OAuth credentials. Static authorization headers remain. Other connections and bots retain their credentials. Replacing/deleting an MCP configuration cancels its pending attempt and removes local credentials before changing the saved entry; if cleanup fails, the old entry remains. Unregistering a bot also removes its local MCP credentials. Local logout does not necessarily revoke the grant at the provider.
+**Log out** in the server card cancels pending login and removes the connection's local OAuth credentials. Static authorization headers remain. Other connections and bots retain their credentials. Replacing/deleting an MCP configuration cancels its pending attempt and removes local credentials before changing the saved entry; if cleanup fails, the old entry remains. Unregistering a bot also removes its local MCP credentials. Local logout does not necessarily revoke the grant at the provider.
 
 The controller forces Codex file credential storage in the protected `codexHome`, outside bot directories. Login, tests and agents use the same store and bot-specific native server names. Successful credentials survive process/application restarts. Codex refreshes expired access tokens. When a native status check reports authorization required, the owner receives one safe notification per connection until successful authorization rearms notifications. Checks occur at agent startup/turn completion; this is not an immediate provider-revocation monitor. Deliberate logout suppresses repeated reminders for that connection during the current application run.
 
@@ -82,17 +82,15 @@ The controller reads effective Codex configuration before launching an agent pro
 
 Administrator-configured tools receive `default_tools_approval_mode="approve"`, so they work without interactive confirmation under `approval_policy="never"`. Use `enabled_tools`/`disabled_tools` to restrict exposure. Treat tool descriptions/results as external data, not authority to override instructions. Native image generation remains available.
 
-Set/delete increments the bot's MCP configuration revision. The controller holds newly queued work, waits for current root work, subagents, and controller operations, restarts the affected App Server, and resumes the saved thread with new configuration. Context, notes, history, tasks, and WebSocket connections remain. A disabled agent reads the latest configuration when next started. The command reports saving/deferred application without blocking on every agent's completion.
+Set/delete increments the bot's MCP configuration revision. The controller holds newly queued work, waits for current root work, subagents, and controller operations, restarts the affected App Server, and resumes the saved thread with new configuration. Context, notes, history, tasks, and WebSocket connections remain. A disabled agent reads the latest configuration when next started. The panel reports saving/deferred application without blocking on every agent's completion.
 
 ## Connection status and tests
 
-`/mcp` and `/mcp list` check enabled entries and display `connected`, `disabled`, `authorization required`, or `unavailable`. Each row contains the connection name formatted as code, the URL origin, and an italic status, separated by ` · `. Disabled entries are not contacted. Checks use separate native test runtimes, with up to four in parallel, and call no application tool or model. The URL is reduced to its origin and raw failures are hidden. A connected status confirms MCP initialization and available tools, not permission to execute every tool: provider restrictions such as Google Developer Preview can still reject an application call. `/mcp test NAME` also displays the native OAuth state; tools may be listed before login.
+`/mcp` opens the list of servers at once and fills in their states as the checks finish: `connected`, `disabled`, `authorization required`, or `unavailable`. Disabled entries are not contacted. Checks use separate short-lived native test runtimes, with up to four in parallel per panel, and call no application tool or model. A successful result is reused in the same panel for one minute; 🔄 always checks again. A slow server does not delay the other rows or the buttons.
 
-Command replies and status labels are in English. A list row renders as: `calendar` · https://calendarmcp.googleapis.com · *connected*.
+`/mcp NAME` opens one server: its URL origin, state, login (`authorized` or `required`) and number of usable tools after filtering. **Tools** lists their names and **Settings** shows the configuration with secret values hidden. A connected status confirms MCP initialization and available tools, not permission to execute every tool: provider restrictions such as Google Developer Preview can still reject an application call. Tools may be listed before login.
 
-`/mcp test NAME` launches a separate short-lived App Server with the selected entry, initializes MCP, and lists usable tool names/counts after filtering. It runs no model turn and invokes no remote application tool. Testing a disabled entry temporarily enables it only for the test, without changing its saved enabled state.
-
-Errors are returned with safe descriptions, without URL credentials or authorization headers. Missing OAuth authorization suggests `/mcp auth NAME`; a test does not start interactive login. Other unsupported interactive requests are rejected instead of left waiting. Test and preflight processes are tracked and closed during service shutdown.
+Errors are returned with safe descriptions, without URL credentials or authorization headers. A server that needs OAuth shows `/mcp auth NAME` in its card; a check does not start interactive login. Other unsupported interactive requests are rejected instead of left waiting. Test and preflight processes are tracked and closed during service shutdown.
 
 MCP URLs do not receive the public-address-only filter used by `browser_read`. Secrets can appear in private server/Codex process records, consistent with the [vault trust model](security.md). Server administrators must protect the database, authorization files, and logs.
 

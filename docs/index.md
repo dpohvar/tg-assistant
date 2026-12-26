@@ -8,7 +8,7 @@ This wiki describes the current implementation. Start with [installation and ope
 |---|---|
 | [Architecture](architecture.md) | Controller, bots, chat agents, persistence, and runtime boundaries |
 | [Master bot](master-bot.md) | Registering bots, assigning owners, and removing bots |
-| [Child-bot commands](commands.md) | Command syntax, roles, chat administration, and file commands |
+| [Child-bot commands](commands.md) | Command syntax, roles, panels, files and Git, secrets and connections |
 | [Agents](agents.md) | Instructions, models, context, triggers, queues, and lifecycle |
 | [Agent control](agent-control.md) | Cancellation, context estimates, compaction, continuation, overflow and recovery |
 | [Agent contract](agent-contract.md) | Controller tools, arguments, results, and errors |

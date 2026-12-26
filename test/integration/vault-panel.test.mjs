@@ -38,6 +38,7 @@ test('invalid or misplaced secrets are not saved, not echoed and still deleted',
 
 test('a command that cannot be deleted is reported',async t=>{
   const f=panelFixture(t,{reply:m=>m==='deleteMessage'?new Error('no rights'):undefined});await f.send('/vault set KEY canary-5');assert.match(f.text(),/could not be deleted/);assert.match(f.text(),/Secret saved/);
+  await f.send('/vault set KEY a b');assert.match(f.lastText(),/could not be deleted/);
 });
 
 test('deletion needs a confirmation; a vanished secret returns to the list',async t=>{

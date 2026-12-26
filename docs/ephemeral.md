@@ -28,7 +28,7 @@ The outer ID identifies incoming user content; `preparedReply` identifies a diff
 
 ## Controller file browsing
 
-The [`/browse`](commands.md#interactive-file-browser) interface supports controller-owned ephemeral rich buttons and fixed-destination upload invitations for admin/owner users. The [command panels](commands.md#panel-lifetime-and-former-subcommands) use the same controller-owned buttons for every role that may use them, and accept [hidden replies](commands.md#answers-to-a-panel) to their requests. These callbacks are independent of agent/widget delivery. Agent-tool limitations below still apply.
+The [`/browse`](commands.md#interactive-file-browser) interface supports controller-owned ephemeral rich buttons and fixed-destination upload invitations and text answers for admin/owner users. The [command panels](commands.md#panel-lifetime-and-former-subcommands) use the same controller-owned buttons for every role that may use them, and accept [hidden replies](commands.md#answers-to-a-panel) to their requests. These callbacks are independent of agent/widget delivery. Agent-tool limitations below still apply.
 
 ## Agent tools
 

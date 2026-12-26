@@ -288,7 +288,9 @@ function createCommandRouter(deps) {
               chat_id: m.chat.id,
               message_id: m.message_id,
             });
-          } catch {}
+          } catch {
+            await send('The command could not be deleted. Delete it yourself: it may contain a secret.');
+          }
       }
     },
   };

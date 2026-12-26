@@ -33,11 +33,11 @@ Creation saves an uncertain intent before calling Telegram and confirms it after
 
 ## Browse session cache
 
-[`/browse`](commands.md#interactive-file-browser) sessions, clipboard paths, confirmations, invitations and media buffers are RAM-only, separate from history/widgets. One session per bot/user expires after an idle hour or restart. A replacement message retains cache and active work. The media cache stores up to 64 MiB of prepared bytes and observed Telegram file IDs. No cache files enter bot directories/archives. Unknown delivery disables affected controls until a new browse; no effects are replayed on restart.
+[`/browse`](commands.md#interactive-file-browser) sessions, clipboard paths, confirmations (including a repository token waiting for one), invitations, text requests and media buffers are RAM-only, separate from history/widgets. One session per bot/user expires after an idle hour or restart. A replacement message retains cache and active work. The media cache stores up to 64 MiB of prepared bytes and observed Telegram file IDs. No cache files enter bot directories/archives. Unknown delivery disables affected controls until a new browse; no effects are replayed on restart.
 
 ## Panel sessions
 
-[Panel](commands.md#panel-lifetime-and-former-subcommands) sessions, confirmations, open requests for an answer and the ten-minute model catalog cache are RAM-only. One session per bot/user expires after an idle hour or restart. Panels are not saved in message history. Progress messages of cancellation and compaction keep durable [control metadata](agent-control.md#overflow-and-recovery).
+[Panel](commands.md#panel-lifetime-and-former-subcommands) sessions, confirmations (including a secret waiting for one), open requests for an answer, MCP check results and the ten-minute model catalog cache are RAM-only. One session per bot/user expires after an idle hour or restart. Panels are not saved in message history. Progress messages of cancellation and compaction keep durable [control metadata](agent-control.md#overflow-and-recovery).
 
 ## Message history
 
@@ -93,7 +93,7 @@ WebSocket binary files have additional [connection lifecycle limits](websocket.m
 
 `git_changes` reports staged, unstaged, and untracked files plus commits outside the locally known remote branch. It does not fetch, so the remote-tracking reference can be stale. `git_sync` stages changes including deletions, commits if needed, and pushes; it never pulls or fetches. `.temp` is forcibly excluded and removed from the index if necessary, including when it is already ignored by `.gitignore`. Other ignore rules remain effective for untracked files. Paths are staged literally, so spaces and pattern characters in file names do not change which files are selected.
 
-Administrator `/git setup BRANCH [REMOTE_URL [TOKEN]]` is a destructive workspace replacement, not routine synchronization. It clones the requested remote branch into staging, then replaces the bot's workspace except `.temp`. Local changes and unpushed commits are lost. An unsuccessful clone leaves the previous workspace intact. A remote containing `.temp` is rejected. Missing URL/token reuse saved settings.
+Administrator `/git setup BRANCH [URL [TOKEN]]` is a destructive workspace replacement, not routine synchronization. After a confirmation it clones the requested remote branch into staging, then replaces the bot's workspace except `.temp`. Local changes and unpushed commits are lost. An unsuccessful clone leaves the previous workspace intact. A remote containing `.temp` is rejected. Missing URL/token reuse saved settings. Success also resets the contexts of all agents of the bot. The [Git screen](commands.md#git-screen) uses the same status and synchronization operations as the agent tools.
 
 Git credentials are held outside the workspace and passed through an askpass helper. Git hooks, global/system configuration, credential helpers, signing, and fsmonitor are disabled for controller Git operations. The sandbox denies direct access to `.git`; agents use the Git controller tools.
 
