@@ -42,7 +42,7 @@ export function createBrowse({db,config,telegram,fetchDocument,updateRules,git,p
   // Paths the session remembers follow the object that moved.
   function moved(s,plan){
     const follow=p=>p===plan.source||p?.startsWith(plan.source+'/')?plan.destination+p.slice(plan.source.length):p;
-    if(s.cut){s.clipboard=null;s.cut=false;}else s.clipboard=follow(s.clipboard);
+    if(s.cut&&!plan.open){s.clipboard=null;s.cut=false;}else s.clipboard=follow(s.clipboard);
     if(plan.open)show(s,plan.destination);else if(follow(s.path)!==s.path)show(s,follow(s.path));
     return `Moved: ${plan.source} → ${plan.destination}`;
   }

@@ -43,6 +43,13 @@ test('Rename accepts a name or a path, creates folders and follows the clipboard
   await f.click('↩️');await f.click('Rename');await f.answer('2025');assert.equal(f.exists('archive/2025/plan.py'),true);
 });
 
+test('Rename keeps an object that was cut, even when it is the renamed one',async t=>{
+  const f=await fixture(t);await open(f,'wiki/a.py');await f.click('Cut');await f.click('↩️');await f.click('b.txt');await f.click('Rename');await f.answer('c.txt');
+  assert.equal(f.exists('wiki/c.txt'),true);assert.match(f.text(),/Clipboard: ✂️ wiki\/a.py/);
+  await f.click('↩️');await f.click('Rename');await f.answer('docs');assert.match(f.text(),/Clipboard: ✂️ docs\/a.py/);
+  await f.click('Root');await f.click('target');await f.click('Move here');assert.equal(f.exists('target/a.py'),true);assert.match(f.text(),/Clipboard: empty/);
+});
+
 test('Rename explains a bad name and asks again; an occupied file name needs confirmation',async t=>{
   const f=await fixture(t);await open(f,'wiki/a.py');await f.click('Rename');await f.answer('../x');assert.match(f.text(),/Failed: /);assert.equal(f.exists('wiki/a.py'),true);
   await f.answer('b.txt');assert.match(f.text(),/Replace file: wiki\/b.txt\?/);assert.equal(f.read('wiki/b.txt'),'second');await f.click('Confirm');assert.equal(f.read('wiki/b.txt'),'print("hello")');assert.match(f.text(),/Path: wiki\/b.txt/);

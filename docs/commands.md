@@ -197,7 +197,7 @@ Directories show a `📁 ..` parent entry first on every page, with the folder i
 | `Use as rules` | – | For `.md` files outside `.temp`: copy the file into the [bot rules](#rules) after confirmation; rejected if the file changed meanwhile |
 | `Delete` | Confirm recursive deletion | Confirm file deletion |
 
-**Moving.** `Cut` changes nothing until `Move here`; a second `Cut` or `Copy` replaces the clipboard, and a successful move clears it. `Rename` accepts a plain name such as `plan.md`, which keeps the folder, or a path from the bot root such as `archive/2026/plan.md`; missing folders are created. An existing file at the destination is replaced only after confirmation. An existing folder is never replaced or merged, and a folder cannot be moved into itself. The root and `.temp` itself cannot be cut or renamed.
+**Moving.** `Cut` changes nothing until `Move here`; a second `Cut` or `Copy` replaces the clipboard, and a successful `Move here` clears it. `Rename` keeps the clipboard and follows the object if its path changed. `Rename` accepts a plain name such as `plan.md`, which keeps the folder, or a path from the bot root such as `archive/2026/plan.md`; missing folders are created. An existing file at the destination is replaced only after confirmation. An existing folder is never replaced or merged, and a folder cannot be moved into itself. The root and `.temp` itself cannot be cut or renamed.
 
 **Editing.** The answer replaces the whole file and is written at once. If the file changed after the request, nothing is written. Telegram removes Markdown markers from ordinary text, so send Markdown or code in a code block. The final line break of the old file is kept. `New file` never replaces an existing file.
 
