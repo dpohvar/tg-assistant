@@ -13,12 +13,19 @@ export function gitSetupError(error) {
         : 'Git clone failed. Check the repository, branch and token. The existing wiki was not replaced.';
   return Object.assign(new Error(message), { safe: true });
 }
+const invalid = message => Object.assign(new Error(message), { safe: true });
+export function parseGitSetup(parts, old) {
+  if (!parts.length || parts.length > 3) throw invalid('Use /git setup BRANCH [URL [TOKEN]].');
+  const [branch, remote = old?.remoteUrl, token] = parts;
+  if (!remote) throw invalid('Specify the repository: /git setup BRANCH URL [TOKEN].');
+  let url; try { url = new URL(remote); } catch { /* Rejected below. */ }
+  if (url?.protocol !== 'https:' || url.username || url.password || !/^[\w./-]+$/.test(branch) || branch.startsWith('-')) throw invalid('Use a valid branch and an HTTPS remote without credentials.');
+  return { branch, remote, token };
+}
 export async function gitSetup({ db, config, pauseBot, runGit = gitRun }, botId, args, old) {
   const parts = Array.isArray(args) ? args : args.trim() ? args.trim().split(/\s+/) : [];
   if (!parts.length) return old ? { branch: old.branch, remoteUrl: old.remoteUrl, token: old.secretRef ? 'configured' : 'absent' } : { configured: false };
-  if (parts.length > 3) throw new Error('Expected branch [remoteUrl [token]]');
-  const [branch, remote = old?.remoteUrl, token] = parts;
-  const url = new URL(remote); if (url.protocol !== 'https:' || url.username || url.password || !/^[\w./-]+$/.test(branch) || branch.startsWith('-')) throw new Error('Use a valid branch and an HTTPS remote without credentials.');
+  const { branch, remote, token } = parseGitSetup(parts, old);
   const stage = path.join(config.dataDir, 'git-stage', randomUUID()); fs.mkdirSync(stage, { recursive: true });
   const tokenPath = path.join(stage, 'token'); if (token) fs.writeFileSync(tokenPath, token, { mode: 0o600 });
   let resume;

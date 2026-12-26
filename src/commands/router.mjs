@@ -29,7 +29,7 @@ export function createCommands(deps) {
   const uploads=createUploadInvitations({db:deps.db,now:deps.clock??Date.now});
   const active=new Map();
   return {close(botId){uploads.clear(botId);for(const [response,id] of active)if(botId===undefined||id===botId)response.close();},async handle(botId,m){
-    if(await deps.panels?.receive?.(botId,m)||await deps.browse?.upload(botId,m))return true;
+    if(await deps.panels?.receive?.(botId,m)||await deps.browse?.receive(botId,m))return true;
     const lease=uploads.acquire(botId,m);
     const match=/^\/([a-z_]+)(?:@([\w]+))?(?:\s|$)/i.exec(m.text??'');
     const isBotAddress=createBotAddressMatcher({db:deps.db,telegram:deps.telegram,botId});

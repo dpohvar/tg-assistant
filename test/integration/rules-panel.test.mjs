@@ -45,7 +45,7 @@ test('a role lost before Confirm keeps the rules',async t=>{
 test('Browse offers a Markdown file as rules and copies it once',async t=>{
   const f=setup(t,'old');fs.writeFileSync(path.join(f.wiki,'policy.md'),'wiki rules');fs.writeFileSync(path.join(f.wiki,'a.txt'),'x');
   await f.send('/browse');await f.press('a.txt');assert.equal(f.ui.find('Use as rules'),undefined);
-  await f.send('/browse');await f.press('policy.md');assert.equal(f.text().split('\n').find(x=>x.includes('[Use as rules]')),'[Use as rules]');await f.press('Use as rules');assert.match(f.text(),/contexts of all agents/);assert.equal(f.read(),'old');await f.press('Confirm');assert.equal(f.read(),'wiki rules');assert.equal(f.version(),2);
+  await f.send('/browse');await f.press('policy.md');assert.equal(f.text().split('\n').find(x=>x.includes('[Use as rules]')),'[Paste] [Use as rules] [Delete]');await f.press('Use as rules');assert.match(f.text(),/contexts of all agents/);assert.equal(f.read(),'old');await f.press('Confirm');assert.equal(f.read(),'wiki rules');assert.equal(f.version(),2);
   fs.writeFileSync(path.join(f.wiki,'policy.md'),'later');assert.equal(f.read(),'wiki rules');
 });
 

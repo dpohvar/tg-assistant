@@ -32,6 +32,7 @@ import {isEphemeral} from './commands/replies.mjs';
 import { createMaster } from './commands/master.mjs';
 import { createFileCommands } from './commands/files.mjs';
 import { gitSetup } from './git/setup.mjs';
+import { createGitAccess } from './browse/git.mjs';
 import { gitChanges, gitSync, gitAuth } from './git/operations.mjs';
 import { AlbumCollector } from './telegram/albums.mjs';
 import {topicIdOf} from './telegram/topics.mjs';
@@ -435,7 +436,8 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
   };
   const fileAbort=new AbortController();
   const fetchDocument=createDocumentFetcher({telegram,signal:fileSignal?AbortSignal.any([fileSignal,fileAbort.signal]):fileAbort.signal});
-  const browse=createBrowse({db,config,telegram,fetchDocument,updateRules:(...args)=>updateRules(...args),now:clock,onError,run:(botId,fn)=>gate.run(botId,fn)});
+  const peers=[];
+  const browse=createBrowse({db,config,peers,git:config?.botsDir&&config?.dataDir?createGitAccess({db,config,setup:(botId,args,old)=>gitSetup({db,config,pauseBot},botId,args,old)}):undefined,telegram,fetchDocument,updateRules:(...args)=>updateRules(...args),now:clock,onError,run:(botId,fn)=>gate.run(botId,fn)});
   const updateRules = async (botId, text) => {
     const rulesDir = path.join(config.dataDir, 'rules', botId); fs.mkdirSync(rulesDir, { recursive: true }); fs.writeFileSync(path.join(rulesDir, 'AGENTS.md'), text);
     db.sql.prepare('UPDATE bots SET rulesVersion=rulesVersion+1 WHERE botId=?').run(botId);
@@ -523,7 +525,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
   const widgetReady=guest.recover().catch(onError).then(()=>widgets?.recover().catch(onError)).then(()=>inlineEvents.drain());
   sayEvents=createSayEvents({db,store:ephemeralStore,messages:ephemeralMessages,telegram,queue,assertCurrent,onError,isUnavailable:(botId,chatId)=>lifecycle.closed||deleting.has(botId)||isStopping(botId,chatId),resolveScope:record=>{const scope=lifecycle.scope(record);scopes.set(record.agentId,scope);if(gate.held.has(record.botId))queue.setPaused(record.agentId,true);return scope;}});
   const agentStatus = id => ({status:db.sql.prepare('SELECT stopPending FROM agents WHERE agentId=?').get(id)?.stopPending ? 'stopping' : (control.status(id).phase!=='running'&&control.status(id).phase?control.status(id).phase:availability.get(id)??'idle'),queue:queue.state(id).events.length,busy:Boolean(queue.agentJobs.get(id)?.size||agent.hasBackground?.(id))});
-  const panels = createControlPanel({db,telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models(),stopAgent,rolesChanged,updateRules,fetchDocument,config:config??{}});
+  const panels = createControlPanel({db,peers,telegram,now:clock,onError,scheduler,agentControl:control,controlReply:(target,text)=>control.reply(target,text),contextStatus:id=>agent.context?.snapshot(id)??{usedTokens:null,maxTokens:null,measuredAt:null},agentStatus,setAgentState,clearContext,models:()=>agent.models(),stopAgent,rolesChanged,updateRules,fetchDocument,config:config??{}});
   const commands = createCommands({ db, config: config ?? {}, telegram, clock, onError, browse, rolesChanged, say:(botId,message)=>sayEvents.receive(botId,message), scheduler, panels, websockets,widgets,mcpOAuth, requestMcpRefresh, testMcp:(botId,entry)=>agent.testMcp(botId,entry), masterCommands, fileCommands });
   for (const record of db.sql.prepare('SELECT * FROM agents').all()) {if(!db.getChat(record.botId,record.chatId).agentEnabled)queue.setHeld(record.agentId,'disabled',true);if(record.stopPending)finishStop(record);else if(record.contextResetPending)resetContext(record);}
   const ready=control.recover().then(()=>widgetReady);

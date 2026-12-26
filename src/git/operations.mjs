@@ -11,7 +11,7 @@ export async function gitRun(root, args, env = {}) { const childEnv = { ...proce
 export async function gitChanges({ root, configured, branch }) {
   if (!configured) return missing();
   try {
-    const status = await gitRun(root, ['status', '--porcelain=v1', '--untracked-files=all', '--', '.', ':(exclude).temp']);
+    const status = await gitRun(root, ['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '--untracked-files=all', '--', '.', ':(exclude).temp'], { GIT_OPTIONAL_LOCKS: '0' });
     const commits = await gitRun(root, ['log', '--format=%h %s', `refs/remotes/origin/${branch}..HEAD`]);
     return { files: status ? status.split('\n') : [], commits: commits ? commits.split('\n') : [] };
   } catch { return { error: 'git_failed', description: 'Local Git status could not be read. Check the repository and configured remote branch.' }; }

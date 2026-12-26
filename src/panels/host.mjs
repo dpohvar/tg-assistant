@@ -41,7 +41,7 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
         if(!view.address){
           const m=view.source,privateRoute=isEphemeral(m);
           if(privateRoute&&now()-m.date*1000>=15000)throw new Error(`Private reply window expired. ${again}`);
-          result=await telegram.call(s.botId,'sendRichMessage',{chat_id:m.chat.id,rich_message:rich,...(topicIdOf(m)>1?{message_thread_id:topicIdOf(m)}:{}),...(privateRoute?{ephemeral_message_parameters:{receiver_user_id:s.userId},reply_parameters:{ephemeral_message_id:m.ephemeral_message_id}}:{reply_parameters:{message_id:m.message_id}})},{uploads});
+          result=await telegram.call(s.botId,'sendRichMessage',{chat_id:m.chat.id,rich_message:rich,...(topicIdOf(m)>1?{message_thread_id:topicIdOf(m)}:{}),...(privateRoute?{ephemeral_message_parameters:{receiver_user_id:s.userId},reply_parameters:{ephemeral_message_id:m.ephemeral_message_id}}:m.unquoted?{}:{reply_parameters:{message_id:m.message_id}})},{uploads});
           if(!confirmed(s,result,m.chat.id,privateRoute))throw Object.assign(new Error(`Telegram did not confirm the ${name.toLowerCase()} address.`),{code:'telegram_transport_failed'});
           view.address=address(result);
         }else{
@@ -84,8 +84,9 @@ export function createPanelHost({db,telegram,now=Date.now,onError=noop,prefix,na
       if(!s){s={...create(),botId,userId:message.from.id,active:true,touched:now(),status:'',busy:false};sessions.set(id,s);}
       const apply=begin(s);
       const opening=(s.opening??Promise.resolve()).catch(noop).then(async()=>{
-        apply();assert(s);const previous=s.view;
-        s.confirmation=null;s.touched=now();s.unknown=false;
+        // `apply` may bring a confirmation of its own.
+        s.confirmation=null;apply();assert(s);const previous=s.view;
+        s.touched=now();s.unknown=false;
         s.view={source:message,nonce:randomBytes(9).toString('base64url'),actions:new Map(),revision:0};
         if(previous)await removeView(s,previous);
         await publish(s);

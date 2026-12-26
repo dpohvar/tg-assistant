@@ -2,33 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import {openDatabase} from '../../src/storage/database.mjs';
+import {fixture} from '../helpers/browse.mjs';
 import {fixturePNG} from '../manual/inline-fixtures.mjs';
-
-export async function fixture(t,{ephemeral=true,fetchDocument=async()=>Buffer.from('uploaded')}={}){
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'browse-service-')),db=openDatabase(':memory:');
-  db.registerBot({botId:'b',telegramId:42,username:'test',ownerId:1});db.setRole('b',2,'admin');db.setRole('b',3,'user');
-  const config={botsDir:path.join(root,'bots'),dataDir:path.join(root,'data')},botRoot=path.join(config.botsDir,'b');
-  fs.mkdirSync(path.join(botRoot,'wiki'),{recursive:true});fs.writeFileSync(path.join(botRoot,'wiki','a.py'),'print("hello")');
-  fs.writeFileSync(path.join(botRoot,'wiki','b.txt'),'second');fs.mkdirSync(path.join(botRoot,'target'));
-  const chat={id:ephemeral?-100:2,type:ephemeral?'supergroup':'private'},calls=[];let next=100,time=100000;
-  const message=(text='/browse',user=2)=>({message_id:ephemeral?0:++next,...(ephemeral?{ephemeral_message_id:++next,receiver_user:{id:42}}:{}),date:Math.floor(time/1000),chat,from:{id:user},text});
-  let current,fail;
-  const telegram={call:async(bot,method,args,options)=>{
-    calls.push({bot,method,args,options});if(fail)throw fail;
-    if(method==='sendRichMessage')current={message_id:ephemeral?0:++next,...(ephemeral?{ephemeral_message_id:++next,receiver_user:{id:args.ephemeral_message_parameters?.receiver_user_id}}:{}),date:Math.floor(time/1000),chat:args.chat_id===chat.id?chat:{id:args.chat_id,type:'supergroup'},from:{id:42,is_bot:true},rich_message:structuredClone(args.rich_message)};
-    if(method==='editEphemeralMessageText'||method==='editMessageText')current={...current,rich_message:structuredClone(args.rich_message)};
-    if(method==='sendMessage'){const result={message_id:ephemeral?0:++next,...(ephemeral?{ephemeral_message_id:++next,receiver_user:{id:args.ephemeral_message_parameters?.receiver_user_id}}:{}),date:Math.floor(time/1000),chat,from:{id:42,is_bot:true},text:args.text};calls.at(-1).response=result;return result;}
-    return method==='sendRichMessage'||method==='editMessageText'?structuredClone(current):true;
-  }};
-  const mod=await import('../../src/browse/service.mjs').catch(()=>({}));assert.equal(typeof mod.createBrowse,'function','createBrowse must own controller sessions');
-  const service=mod.createBrowse({db,config,telegram,fetchDocument,now:()=>time});
-  const buttons=()=>{const result=[];const walk=v=>{if(!v||typeof v!=='object')return;if(v.callback_data)result.push(v);Object.values(v).forEach(walk);};walk(current.rich_message);return result;};
-  const click=async(label,{user=2,data,view}={})=>{const button=buttons().find(b=>String(b.text).includes(label));assert(button||data,`missing button: ${label}`);return service.callback('b',{id:'cb-'+(++next),from:{id:user},data:data??button.callback_data,message:structuredClone(view??current)});};
-  t.after(async()=>{service.close();await service.idle();db.close();fs.rmSync(root,{recursive:true,force:true});});
-  return {service,db,config,botRoot,calls,message,click,buttons,telegram,get current(){return current;},setCurrent:v=>{current=v;},advance:ms=>{time+=ms;},reject:error=>{fail=error;}};
-}
 
 test('rich browse navigates from breadcrumbs to file information and pre without an agent',async t=>{
   const f=await fixture(t);await f.service.open('b',f.message(),'.');await f.click('wiki');await f.click('a.py');
