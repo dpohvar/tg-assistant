@@ -34,7 +34,9 @@ Telegram shows each person the commands their application role allows in that ch
 
 File commands are `/browse`, `/ls`, `/cat`, `/download`, `/upload`, `/edit`, `/mv` and `/rm`. The menu is only a hint: every command still checks permissions, and commands typed by hand work even when they are not listed. Telegram administrator rights do not affect the menu.
 
-In a group, a `manager` or higher sees the public list until their first message there; the bot does not know group membership in advance. Messages sent on behalf of a chat do not count. Role and ownership changes update the lists already published for the affected users, and leave the rest until their next message. Returning the bot to a group refreshes its lists.
+Group lists for `manager` and higher are published for every connected group at startup, after a role change, and when the bot is added to a group. If Telegram refuses a list because the person is not in the group, it is published after their first message there; messages sent on behalf of a chat do not count.
+
+Only listed commands are sent as ephemeral. A manager whose list has not been published yet, or whose Telegram client has not refreshed it, can therefore send an ordinary command, and the reply is visible to the whole group. This is most likely right after an upgrade, a promotion or joining a group; check that the command menu is up to date before requesting files or rules there.
 
 The controller owns these lists. It replaces or removes lists set through BotFather and removes older chat-specific lists, including their English and Russian variants. Lists set elsewhere for other languages are not detected. Synchronization runs in the background, and Telegram clients may show a change with a delay. See [operations](operations.md#command-menu-synchronization) for failures and diagnostics.
 

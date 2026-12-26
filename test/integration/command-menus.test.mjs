@@ -57,9 +57,43 @@ test('start publishes private lists for the owner and role users once',async t=>
   telegram.calls.length=0;const next=service();next.start('b');await next.idle();
   assert.equal(telegram.calls.filter(c=>c.args.scope.type==='chat').length,0);
 });
-test('a group list appears after the first message and is not sent again',async t=>{
+// Without a personal list, a manager's first command in a group is answered publicly.
+test('managers get group lists at start, before writing there',async t=>{
+  const {db,telegram,menus,group}=setup(t);group();group(-200);
+  db.setRole('b',2,'admin');db.setRole('b',3,'manager');db.setRole('b',4,'user');menus.start('b');await menus.idle();
+  for(const chat of [GROUP,-200])for(const [user,role] of [[OWNER,'owner'],[2,'admin'],[3,'manager']])assert.deepEqual(telegram.lists.get(member(user,chat)),menuFor({role,group:true}));
+  assert(!telegram.lists.has(member(4)));
+});
+test('a promotion, an added group and a migrated group publish lists at once',async t=>{
+  const {db,telegram,menus,group}=setup(t);group();menus.start('b');await menus.idle();
+  db.setRole('b',2,'admin');menus.rolesChanged('b',[2]);await menus.idle();assert(telegram.lists.has(member(2)));
+  group(-200);menus.joined('b',-200);await menus.idle();for(const user of [OWNER,2])assert(telegram.lists.has(member(user,-200)));
+  group(-1007);menus.migrated('b',GROUP,-1007);await menus.idle();for(const user of [OWNER,2])assert(telegram.lists.has(member(user,-1007)));
+});
+test('a manager outside the group is skipped quietly and listed after the first message',async t=>{
+  const {telegram,menus,group,errors,rows,clock}=setup(t);group();
+  telegram.before=({args})=>{if(args.scope.type==='chat_member')throw apiError('Bad Request: user not found');};
+  menus.start('b');await menus.idle();assert.deepEqual(errors,[]);assert(!rows().some(r=>r.scope==='chat_member'));
+  const count=telegram.calls.length;clock.now+=600_000;menus.observe('b',inPrivate(OWNER));await menus.idle();assert.equal(telegram.calls.length,count);
+  telegram.before=()=>{};menus.observe('b',inGroup(OWNER));await menus.idle();assert(telegram.lists.has(member(OWNER)));
+});
+test('a failed removal is finished by traffic from other people',async t=>{
+  const {db,telegram,menus,clock,rows}=setup(t);db.setRole('b',2,'admin');menus.start('b');await menus.idle();
+  telegram.before=()=>{throw Object.assign(new Error('lost'),{code:'telegram_transport_failed'});};
+  db.sql.prepare('DELETE FROM roles').run();menus.rolesChanged('b',[2]);await menus.idle();telegram.before=()=>{};
+  menus.observe('b',inPrivate(OWNER));await menus.idle();assert(telegram.lists.has(personal(2)));
+  clock.now+=600_000;menus.observe('b',inPrivate(OWNER));await menus.idle();
+  assert(!telegram.lists.has(personal(2)));assert(!rows().some(r=>r.userId===2));
+});
+test('a user who never opened the bot is not retried by other traffic',async t=>{
+  const {db,telegram,menus,clock}=setup(t);db.setRole('b',2,'user');
+  telegram.before=({args})=>{if(args.scope.chat_id===2)throw apiError('Bad Request: chat not found');};
+  menus.start('b');await menus.idle();const count=telegram.calls.length;clock.now+=600_000;
+  menus.observe('b',inPrivate(OWNER));await menus.idle();assert.equal(telegram.calls.length,count);
+});
+test('a group list is not sent again on every message',async t=>{
   const {telegram,menus,group}=setup(t);group();
-  menus.start('b');await menus.idle();assert(!telegram.lists.has(member(OWNER)));
+  menus.start('b');await menus.idle();
   menus.observe('b',inGroup(OWNER));await menus.idle();
   assert.deepEqual(telegram.lists.get(member(OWNER)),menuFor({role:'owner',group:true}));
   const count=telegram.calls.length;
@@ -70,7 +104,7 @@ test('plain users and people without a role get no personal group list',async t=
   const {db,telegram,menus,group,rows}=setup(t);group();db.setRole('b',4,'user');
   menus.start('b');await menus.idle();const count=telegram.calls.length;
   menus.observe('b',inGroup(4));menus.observe('b',inGroup(99));await menus.idle();
-  assert.equal(telegram.calls.length,count);assert(!rows().some(r=>r.scope==='chat_member'));
+  assert.equal(telegram.calls.length,count);assert(!rows().some(r=>r.scope==='chat_member'&&r.userId!==OWNER));
 });
 test('anonymous, channel, senderless and unknown-group messages make no calls',async t=>{
   const {telegram,menus,group}=setup(t);group();menus.start('b');await menus.idle();const count=telegram.calls.length;
@@ -84,7 +118,7 @@ test('known groups are cleaned of old lists once',async t=>{
   const {telegram,menus,service,group}=setup(t);group();
   for(const type of ['chat','chat_administrators'])for(const language of ['','en','ru'])telegram.lists.set(at(type,{chat_id:GROUP},language),[{command:'stale'}]);
   menus.start('b');await menus.idle();
-  assert(![...telegram.lists.keys()].some(key=>key.includes(String(GROUP))));
+  assert.deepEqual([...telegram.lists.keys()].filter(key=>key.includes(String(GROUP))),[member(OWNER)]);
   telegram.calls.length=0;const next=service();next.start('b');await next.idle();
   assert(!telegram.calls.some(c=>c.args.scope.chat_id===GROUP));
 });
@@ -129,7 +163,7 @@ test('one failing scope does not stop the others and logs no identity',async t=>
   assert(errors.length);for(const error of errors){assert.deepEqual(Object.keys(error).sort(),['botId','code','scope']);assert.equal(error.code,'telegram_api_error');}
 });
 test('failed lists retry after ten minutes; a role change does not wait',async t=>{
-  const {telegram,menus,group,clock}=setup(t);group();menus.start('b');await menus.idle();
+  const {telegram,menus,group,clock}=setup(t);menus.start('b');await menus.idle();group();
   const count=()=>telegram.calls.filter(c=>c.args.scope.type==='chat_member').length;
   telegram.before=({args})=>{if(args.scope.type==='chat_member')throw apiError('Bad Request');};
   menus.observe('b',inGroup(OWNER));await menus.idle();assert.equal(count(),1);
@@ -176,14 +210,14 @@ test('rejoining a group restores current lists and drops outdated ones',async t=
 });
 test('group migration forgets the old chat',async t=>{
   const {menus,group,rows}=setup(t);group();menus.start('b');menus.observe('b',inGroup(OWNER));await menus.idle();
-  menus.migrated('b',GROUP);await menus.idle();assert(!rows().some(r=>r.chatId===GROUP));
+  group(-1007);menus.migrated('b',GROUP,-1007);await menus.idle();assert(!rows().some(r=>r.chatId===GROUP));
 });
 test('removing a bot during a request leaves no rows or rejections',async t=>{
   const {db,telegram,menus,rows}=setup(t);let entered;const waiting=new Promise(resolve=>entered=resolve);
   telegram.before=({args})=>{if(args.scope.type==='chat'){entered();return new Promise(()=>{});}};
   menus.start('b');await waiting;menus.close('b');db.sql.prepare('DELETE FROM bots').run();
   await menus.idle();assert.deepEqual(rows(),[]);
-  menus.observe('b',inPrivate(OWNER));menus.rolesChanged('b',[OWNER]);menus.joined('b',GROUP);menus.migrated('b',GROUP);await menus.idle();assert.deepEqual(rows(),[]);
+  menus.observe('b',inPrivate(OWNER));menus.rolesChanged('b',[OWNER]);menus.joined('b',GROUP);menus.migrated('b',GROUP,-1007);await menus.idle();assert.deepEqual(rows(),[]);
 });
 test('a bot registered again after removal is synchronized',async t=>{
   const {telegram,menus}=setup(t);menus.start('b');await menus.idle();menus.close('b');telegram.lists.clear();

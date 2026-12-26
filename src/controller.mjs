@@ -624,7 +624,7 @@ export function createController({ db, telegram, agent, onError = () => {}, curs
         const oldId=m.migrate_from_chat_id??m.chat.id,newChat=m.migrate_to_chat_id?{...m.chat,id:m.migrate_to_chat_id,type:'supergroup'}:m.chat;
         const a=db.agent(botId,oldId);
         if(a)queue.setHeld(a.agentId,'migration',true);
-        try{if(a){await queue.idleAgent(a.agentId);await agent.waitBackground?.(a.agentId);await gate.idleScope(a.agentId);}db.migrateChat(botId,oldId,newChat);commandMenus.migrated(botId,oldId);clearChatActivity(botId,oldId);albums.clearChat(botId,oldId);if(a){agent.detach?.(a.agentId);lifecycle.invalidate(a.agentId);scopes.set(a.agentId,lifecycle.scope({botId,chatId:newChat.id,agentId:a.agentId}));}}
+        try{if(a){await queue.idleAgent(a.agentId);await agent.waitBackground?.(a.agentId);await gate.idleScope(a.agentId);}db.migrateChat(botId,oldId,newChat);commandMenus.migrated(botId,oldId,newChat.id);clearChatActivity(botId,oldId);albums.clearChat(botId,oldId);if(a){agent.detach?.(a.agentId);lifecycle.invalidate(a.agentId);scopes.set(a.agentId,lifecycle.scope({botId,chatId:newChat.id,agentId:a.agentId}));}}
         finally{if(a)queue.setHeld(a.agentId,'migration',false);}return;
       }
       if (m.chat.type === 'private' ? !db.role(botId, m.from?.id) : !db.getChat(botId, m.chat.id)) return;

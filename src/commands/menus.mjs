@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {menuFor} from './registry.mjs';
 
-const LANGUAGES=['','en','ru'],COOLDOWN=600000,ATTEMPTS=3,REQUEST_TIMEOUT=30000;
+const MANAGERS=['manager','admin','owner'],LANGUAGES=['','en','ru'],COOLDOWN=600000,ATTEMPTS=3,REQUEST_TIMEOUT=30000;
 const BROAD=['default','all_private_chats','all_chat_administrators','all_group_chats'];
 const digest=menu=>createHash('sha256').update(JSON.stringify(menu)).digest('hex');
 const isGroup=type=>type==='group'||type==='supergroup';
@@ -39,7 +39,7 @@ export function createCommandMenus({db,telegram,config={},now=Date.now,sleep=(ms
         if(s.abort.signal.aborted)return;
         // The user has not opened the bot yet. Their first message must succeed.
         const unopened=scope==='chat'&&/chat not found/i.test(error?.message??'');
-        s.failed.set(key,{at:unopened?-Infinity:now(),retry:()=>enqueue(s,key,scope,run,{cooldown:true})});
+        s.failed.set(key,{at:unopened?-Infinity:now(),unopened,retry:()=>enqueue(s,key,scope,run,{cooldown:true})});
         report(s.botId,scope,error);
       }
     });
@@ -72,13 +72,14 @@ export function createCommandMenus({db,telegram,config={},now=Date.now,sleep=(ms
         ?call(s,'setMyCommands',{scope:{type},commands:menuFor({role:null,group:true})})
         :clear(s,{type},language));
   }
-  function personal(s,chatId,userId,options){
+  // `probe` publishes without knowing whether the user is in the group.
+  function personal(s,chatId,userId,{probe=false,...options}={}){
     const {botId}=s,group=chatId!==userId,scope=group?'chat_member':'chat';
     enqueue(s,`${scope}:${chatId}:${userId}`,scope,async()=>{
       const recorded=row(botId,scope,chatId,userId);
       if(group&&!db.getChat(botId,chatId)){if(recorded)markPending(botId,scope,chatId,userId);return;}
       // Read the role now, not when the change was queued.
-      const role=db.role(botId,userId),listed=group?['manager','admin','owner'].includes(role):Boolean(role);
+      const role=db.role(botId,userId),listed=group?MANAGERS.includes(role):Boolean(role);
       const address={type:scope,chat_id:chatId,...(group?{user_id:userId}:{})};
       if(!listed){
         if(!recorded)return;
@@ -87,9 +88,20 @@ export function createCommandMenus({db,telegram,config={},now=Date.now,sleep=(ms
       const commands=menuFor({role,group}),hash=digest(commands);
       if(recorded?.hash===hash)return;
       markPending(botId,scope,chatId,userId);
-      await call(s,'setMyCommands',{scope:address,commands});confirm(botId,scope,chatId,userId,hash);
+      try{await call(s,'setMyCommands',{scope:address,commands});}
+      catch(error){
+        // Telegram refused a user it does not know in this group: nothing was published.
+        if(probe&&!recorded&&error?.code==='telegram_api_error'&&!error.retryAfter&&!s.abort.signal.aborted){forget(botId,scope,chatId,userId);return;}
+        throw error;
+      }
+      confirm(botId,scope,chatId,userId,hash);
     },options);
   }
+  // Only a listed command arrives as ephemeral, so managers need their lists before
+  // their first command in a group; otherwise its answer would be public.
+  const managers=botId=>[db.getBot(botId).ownerId,...db.sql.prepare("SELECT userId FROM roles WHERE botId=? AND role IN ('manager','admin')").all(botId).map(r=>r.userId)];
+  const groups=botId=>db.sql.prepare("SELECT chatId FROM chats WHERE botId=? AND chatType IN ('group','supergroup')").all(botId).map(r=>r.chatId);
+  function publishGroup(s,chatId){for(const userId of new Set(managers(s.botId)))personal(s,chatId,userId,{probe:true});}
   function cleanup(s,chatId,options){
     const {botId}=s;
     enqueue(s,`group_cleanup:${chatId}`,'group_cleanup',async()=>{
@@ -117,14 +129,14 @@ export function createCommandMenus({db,telegram,config={},now=Date.now,sleep=(ms
     const users=new Set([db.getBot(botId).ownerId,...db.sql.prepare('SELECT userId FROM roles WHERE botId=?').all(botId).map(r=>r.userId)]);
     for(const userId of users)personal(s,userId,userId);
     for(const r of db.sql.prepare("SELECT chatId,userId FROM command_menus WHERE botId=? AND scope!='group_cleanup'").all(botId))personal(s,r.chatId,r.userId);
-    for(const chat of db.sql.prepare("SELECT chatId FROM chats WHERE botId=? AND chatType IN ('group','supergroup')").all(botId))cleanup(s,chat.chatId);
+    for(const chatId of groups(botId)){publishGroup(s,chatId);cleanup(s,chatId);}
   });
   return {
     start(botId){if(closed)return;removed.delete(botId);reconcile(botId);},
     observe:guarded((s,message)=>{
       const {chat,from}=message;
       if(!chat||!from||message.sender_chat)return;
-      for(const [key,failure] of s.failed)if(key.startsWith('broad:'))failure.retry();
+      for(const failure of s.failed.values())if(!failure.unopened)failure.retry();
       if(s.botId==='master'){if(from.id===config.serviceOwnerId)masterOwner(s,{cooldown:true});return;}
       if(chat.type==='private'){personal(s,from.id,from.id,{cooldown:true});return;}
       if(!isGroup(chat.type)||!db.getChat(s.botId,chat.id))return;
@@ -134,14 +146,18 @@ export function createCommandMenus({db,telegram,config={},now=Date.now,sleep=(ms
       for(const userId of new Set(userIds)){
         personal(s,userId,userId);
         for(const r of db.sql.prepare("SELECT chatId FROM command_menus WHERE botId=? AND scope='chat_member' AND userId=?").all(s.botId,userId))personal(s,r.chatId,userId);
+        if(MANAGERS.includes(db.role(s.botId,userId)))for(const chatId of groups(s.botId))personal(s,chatId,userId,{probe:true});
       }
     }),
     joined:guarded((s,chatId)=>{
       db.sql.prepare('UPDATE command_menus SET hash=NULL WHERE botId=? AND chatId=?').run(s.botId,chatId);
       for(const r of db.sql.prepare("SELECT userId FROM command_menus WHERE botId=? AND scope='chat_member' AND chatId=?").all(s.botId,chatId))personal(s,chatId,r.userId);
-      cleanup(s,chatId);
+      publishGroup(s,chatId);cleanup(s,chatId);
     }),
-    migrated:guarded((s,chatId)=>{db.sql.prepare('DELETE FROM command_menus WHERE botId=? AND chatId=?').run(s.botId,chatId);}),
+    migrated:guarded((s,oldChatId,chatId)=>{
+      db.sql.prepare('DELETE FROM command_menus WHERE botId=? AND chatId=?').run(s.botId,oldChatId);
+      publishGroup(s,chatId);cleanup(s,chatId);
+    }),
     close(botId){
       if(botId===undefined)closed=true;else removed.add(botId);
       for(const [id,s] of states)if(botId===undefined||id===botId){s.abort.abort();states.delete(id);}

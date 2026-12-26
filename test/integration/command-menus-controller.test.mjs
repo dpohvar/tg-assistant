@@ -55,10 +55,10 @@ test('an authorized addition is reported, an unauthorized one is not',async t=>{
   await added(2,-200);await added(3,-300);
   assert.deepEqual(f.of('joined'),[['b',-200]]);
 });
-test('group migration reports the old chat ID',async t=>{
+test('group migration reports the old and new chat IDs',async t=>{
   const f=fixture(t);f.db.saveChat('b',{id:-7,type:'group',title:'Old'});
   await f.controller.receive('b',f.message(2,undefined,{id:-7,type:'group'},{migrate_to_chat_id:-1007}));
-  assert.deepEqual(f.of('migrated'),[['b',-7]]);
+  assert.deepEqual(f.of('migrated'),[['b',-7,-1007]]);
 });
 test('commands are answered while a menu request hangs',{timeout:10000},async t=>{
   const f=fixture(t,{menus:({db,telegram})=>createCommandMenus({db,telegram,now:()=>NOW})});
