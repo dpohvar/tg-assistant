@@ -48,4 +48,4 @@ The legacy standalone probes were copied from the original development checkout 
 - [Browse implementation plan](plans/2026-10-22-browse.md): scoped files, rich sessions, controller integration and bounded acceptance.
 - [Browse verification](browse-verification.md): automated evidence, independent review, bounded test runner and live acceptance limits.
 
-- [Role-based command menus](role-command-menus-design.md) and [implementation plan](plans/2026-12-26-role-command-menus.md): approved stage 1 of the interactive command panels; not implemented.
+- [Role-based command menus](role-command-menus-design.md) and [implementation plan](plans/2026-12-26-role-command-menus.md): stage 1 of the interactive command panels, implemented; live acceptance pending. [Current behavior](../commands.md#command-menus).

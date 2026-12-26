@@ -73,7 +73,19 @@ The release includes x86-64 and ARM64 Linux binaries. PNG frame output does not 
 
 ## Configuration and authentication
 
-Child-bot startup and registration install ephemeral group command lists automatically; no configuration flag or agent context reset is required. Registration failure logs `command_registration_failed` and leaves ordinary command handling available. Client command caches can update later. Restart loses outstanding in-memory upload invitations; ask for a new `/upload` or `/rules set` invitation. See [command behavior](commands.md#ephemeral-group-commands).
+Command menus are published automatically, without a configuration flag or agent context reset; see [below](#command-menu-synchronization). Restart loses outstanding in-memory upload invitations; ask for a new `/upload` or `/rules set` invitation. See [command behavior](commands.md#ephemeral-group-commands).
+
+### Command menu synchronization
+
+Startup, bot registration, messages and role changes update [command menus](commands.md#command-menus) in the background. Polling and command handling do not wait for them. Requests of one bot run in sequence and respect Telegram's retry delay. A failure logs `command_menu_failed BOT_ID SCOPE CODE`, affects only that list, and is retried by a later message after ten minutes or by a restart.
+
+To see which lists Telegram currently serves, run the read-only inspector with the service configuration, as the service user:
+
+```sh
+node test/manual/command-menus-inspect.mjs /path/to/config.json
+```
+
+It prints one JSON line per non-empty list: bot, scope, chat or user ID, language and command names. It calls only `getMyCommands`, opens the database read-only and does not migrate it, so it can also run before an upgrade while the service is working. The output contains chat and user IDs; keep it private.
 
 Enable Guest Mode for the desired child bot through BotFather and verify `getMe.supports_guest_queries` before testing mentions outside member chats. The controller subscribes to `guest_message`; there is no new guest configuration block or automatic personal-agent creation. Upgrade applies the additive schema-17 migration and preserves existing widgets. Restart retains guest request handles and local publication receipts, without replaying unanswered model work. Existing Codex contexts can keep old developer instructions; use explicit `/agent clear` where an instruction refresh is required. No context reset is automatic. See [Guest Mode](guest-mode.md) for supported output and live-check limits.
 
@@ -178,7 +190,7 @@ The controller explicitly disables Codex shell snapshots for model sessions, inc
 4. After instruction or tool-contract changes, use Admin `/agent clear *` in each child bot, or clear selected agents. Clear waits for current work and retains queued input, history, notes, files and tasks. A resumed native session alone is not a replacement for resetting stale instructions.
 5. Complete bounded live runtime/tool probes appropriate to the upgrade.
 
-The current schema is **16**. Migration records prevent reapplying completed migrations; a database newer than the controller supports is rejected. Do not delete/recreate the database to resolve migration failure: diagnose the cause and retry. Old code must not open the upgraded database. Return to old code only with its pre-upgrade database/files backup; there is no in-place reverse migration. For details see [Storage](storage.md). `/rules set` clears contexts itself; MCP set/delete waits for current work and refreshes the App Server while preserving context, so those changes do not require a manual clear.
+The current schema is **23**. Migration records prevent reapplying completed migrations; a database newer than the controller supports is rejected. Do not delete/recreate the database to resolve migration failure: diagnose the cause and retry. Old code must not open the upgraded database. Return to old code only with its pre-upgrade database/files backup; there is no in-place reverse migration. For details see [Storage](storage.md). `/rules set` clears contexts itself; MCP set/delete waits for current work and refreshes the App Server while preserving context, so those changes do not require a manual clear.
 
 Keep logs private. Do not publish raw RPC payloads, base64 image results, token-bearing Telegram URLs or unsanitized shell/Codex logs; those can contain vault credentials. For the permissions and secret boundaries, see [Security](security.md). Runtime version warnings indicate unvalidated compatibility, not successful production acceptance.
 

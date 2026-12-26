@@ -21,11 +21,28 @@ Optional arguments appear in brackets; uppercase names are placeholders. Command
 
 Help is in English and follows role and chat restrictions; an unavailable or unknown section/command is an error. Command-name aliases resolve only within available sections and do not add duplicate entries to the section index. Existing section names take precedence. `/help SECTION` explains each available command's effects, targets, defaults, permissions and retained/deleted data. Command syntax uses code entities. Long help is sent as multiple replies, split between entries without truncation. `/help user` also explains all four roles and their inherited permissions, distinct from Telegram administrator rights. Master help is documented on [Master bot](master-bot.md).
 
+## Command menus
+
+Telegram shows each person the commands their application role allows in that chat type:
+
+| Role | Private chat | Group or supergroup |
+|---|---|---|
+| None | No list | `/say`, `/help` |
+| `user` | `/help`, `/start`, `/agent`, `/task`, `/chat` | `/say`, `/help` |
+| `manager` | Same as `user` | Also `/agent`, `/task`, `/chat`, `/triggers` |
+| `admin`, `owner` | Also `/user`, `/owner`, `/rules`, file commands, `/git`, `/temp`, `/vault`, `/ws`, `/mcp`, `/widget` | As `manager`, plus `/rules`, file commands, `/ws`, `/widget` |
+
+File commands are `/browse`, `/ls`, `/cat`, `/download`, `/upload`, `/edit`, `/mv` and `/rm`. The menu is only a hint: every command still checks permissions, and commands typed by hand work even when they are not listed. Telegram administrator rights do not affect the menu.
+
+In a group, a `manager` or higher sees the public list until their first message there; the bot does not know group membership in advance. Messages sent on behalf of a chat do not count. Role and ownership changes update the lists already published for the affected users, and leave the rest until their next message. Returning the bot to a group refreshes its lists.
+
+The controller owns these lists. It replaces or removes lists set through BotFather and removes older chat-specific lists, including their English and Russian variants. Lists set elsewhere for other languages are not detected. Synchronization runs in the background, and Telegram clients may show a change with a delay. See [operations](operations.md#command-menu-synchronization) for failures and diagnostics.
+
 ## Ephemeral group commands
 
 Agent control adds `/agent cancel [AGENT_ID]`, `/agent context [AGENT_ID]` and `/agent compact [AGENT_ID]`. Context/compact always require admin/owner; local cancel uses stop's private/group roles, and explicit IDs require admin/owner. Long-operation responses edit a confirmed acknowledgement on its original ordinary or ephemeral route. See [agent control](agent-control.md) for ordering, pause, native evidence and recovery.
 
-At child-bot startup, the controller registers supported slash commands with Telegram's `is_ephemeral` flag for group users and administrators (default, English and Russian command lists). An ephemeral command and its controller replies are visible only to the invoking user and bot. Client command lists can refresh with a delay; early attempts may still arrive as ordinary messages. Explicit `/command@BotName` addressing worked before short commands refreshed in the Desktop probe. Unregistered commands do not automatically become ephemeral. More specific command lists configured outside this service can override its group defaults.
+Commands published for groups carry Telegram's `is_ephemeral` flag. An ephemeral command and its controller replies are visible only to the invoking user and bot. Client command lists can refresh with a delay; early attempts may still arrive as ordinary messages. Explicit `/command@BotName` addressing worked before short commands refreshed in the Desktop probe. Unregistered commands do not automatically become ephemeral. See [command menus](#command-menus) for which commands each person is shown.
 
 Fast commands send their result directly. After five seconds without a response, a delayed command displays `Processing…` and edits that message on completion. Commands issuing an attachment invitation never schedule processing; invitations are fresh messages and are never edited. Non-administrator bots have a 15-second native window for a new reply, so delayed completion uses an existing private acknowledgement. Already-expired private commands are acknowledged without executing their operation. A failed private response is logged and acknowledged without replaying the command or falling back to a public group reply. Shutdown and bot removal cancel pending response sessions. Ordinary incoming commands keep their ordinary response route.
 
