@@ -11,7 +11,7 @@ export async function handleTask({parts,db,botId,m,target,scheduler,panels}){
     if(parts.length>1)throw syntaxError('Use /task [TASK_ID].');
     selected=find(parts[0]);if(!selected)throw syntaxError('Task not found.');
   }
-  if(!selected)target({kind:'current'});
+  target({kind:'current'});
   await panels.open(botId,m,{section:'task',target:selected&&{chatId:selected.chatId,taskId:selected.taskId},hint:old?hints[old]:''});
   return true;
 }

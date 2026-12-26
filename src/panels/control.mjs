@@ -129,7 +129,7 @@ export function createControlPanel({db,telegram,now=Date.now,onError=()=>{},sche
   async function settings(s,entry){
     const {screen,botId}=s,field=entry.do,value=entry[field];
     const apply=async target=>{
-      const list=await models();
+      const list=await Promise.resolve().then(models).catch(error=>{onError(error);throw new Error('The model list is unavailable. Try again.');});
       if(field==='effort'){changeEffort({db,botId,catalog:list,...target,effort:value});return `Effort: ${value}. Applies from the next turn.`;}
       const result=changeModel({db,botId,catalog:list,...target,model:value});
       const note=!result.adjusted?'':target.agentIds?.length>1?` Effort changed for ${count(result.adjusted,'agent')} to the recommended one.`:` Effort changed to ${result.effort}, which this model recommends.`;

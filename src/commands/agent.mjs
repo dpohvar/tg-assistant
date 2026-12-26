@@ -17,7 +17,7 @@ export async function handleAgent({parts,db,botId,m,target,panels}){
     selected=find(parts[0]);if(!selected)throw syntaxError('Agent not found.');
   }
   // Checks the local role and connects the caller's own private chat when it is new.
-  if(!selected)target({kind:'current'});
+  target({kind:'current'});
   await panels.open(botId,m,{section:'agent',target:selected&&{chatId:selected.chatId},hint:old?hints[old]:''});
   return true;
 }

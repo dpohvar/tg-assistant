@@ -109,6 +109,18 @@ test('buttons shown before the model list arrives keep working after it does',as
   await f.ui.press(f.c,'',{data,view});assert.match(f.alert(),/no longer active/);
 });
 
+test('a catalog failure while choosing a model is explained without internal details',async t=>{
+  let fail=false;const f=fixture(t,{models:async()=>{if(fail)throw new Error('PRIVATE path');return CATALOG;}});f.db.ensureAgent('b',HOME);
+  await f.send('/agent');fail=true;await f.press('m2');
+  assert.match(f.text(),/Failed: The model list is unavailable/);assert.doesNotMatch(f.text(),/PRIVATE/);assert.equal(f.db.agent('b',HOME).model,'m1');
+});
+
+test('an agent opened by ID from a new private chat leads back to a working home card',async t=>{
+  const f=fixture(t);f.db.setRole('b',5,'admin');const a=f.db.ensureAgent('b',GROUP);
+  await f.send('/agent '+a.agentId,{user:5});assert.match(f.text(),/Семья/);await f.press('↩️',{user:5});await f.press('↩️',{user:5});
+  assert.match(f.text(),/🤖 This chat/);assert.equal(f.alert(),undefined);
+});
+
 test('two quick presses have one effect and an expired panel asks for a new command',async t=>{
   let time=1000;const f=fixture(t,{time:()=>time});f.db.ensureAgent('b',HOME);await f.send('/agent');await f.press('Clear');
   const data=f.ui.find('Confirm').callback_data,view=structuredClone(f.ui.current);f.db.sql.prepare("UPDATE agents SET threadId='t'").run();
