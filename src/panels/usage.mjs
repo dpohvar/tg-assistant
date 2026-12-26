@@ -24,7 +24,7 @@ export function createUsageSection({store,now}){
   }
   function drawBot(_s,screen,button,v){
     const bot=store.summary(screen.period,now()).find(r=>r.telegramId===screen.id),c=bot.counters;
-    const blocks=[p(['📊 ',bold(botName(bot)),` · ${TITLES[screen.period]}`]),{type:'buttons',align:'center',buttons:tabs(screen,button)}];
+    const blocks=[p(['📊 ',bold(`@${bot.username}`+(bot.removed?' (removed)':'')),` · ${TITLES[screen.period]}`]),{type:'buttons',align:'center',buttons:tabs(screen,button)}];
     if(isEmpty(c))blocks.push(p('No usage in this period.'));
     else{
       const history=store.history(bot.telegramId,screen.period,now()),most=Math.max(1,...history.map(h=>fresh(h.counters)));

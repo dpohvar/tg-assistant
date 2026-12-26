@@ -143,7 +143,7 @@ function createCommandRouter(deps) {
         return { chat, a: db.agent(botId, chatId) };
       };
       let dropped = false, sensitive = (section === "mcp" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) || (section === "vault" && /^\s*set(?:\s|$)/.test(source.text.slice(match[0].trimEnd().length))) ||
-        (botId === "master" && masterSecret(source.text.slice(match[0].trimEnd().length))) ||
+        ((section === "bot" || botId === "master") && masterSecret(source.text.slice(match[0].trimEnd().length))) ||
         (section === "git" &&
           /^\s*setup\s+/.test(source.text.slice(match[0].trimEnd().length)));
       try {

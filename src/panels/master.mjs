@@ -37,7 +37,7 @@ export function createMasterPanel({db,telegram,config,master,now=Date.now,onErro
     const bot=db.getBot(screen.botId),token=s.token?.botId===bot.botId?s.token:{};
     const agents=sql.prepare('SELECT COUNT(*) AS n,COALESCE(SUM(agentEnabled),0) AS enabled FROM chats JOIN agents USING(botId,chatId) WHERE botId=?').get(bot.botId);
     const blocks=[p(['🤖 ',bold('@'+bot.username),...(token.name?[` · ${clip(token.name,64)}`]:[])]),table([
-      ['Owner',[owner(s,bot),' · ',code(bot.ownerId)]],['Token',token.text??'checking…'],
+      ['Owner',[...(owner(s,bot)===String(bot.ownerId)?[]:[owner(s,bot),' · ']),code(bot.ownerId)]],['Token',token.text??'checking…'],
       ['Chats',String(sql.prepare('SELECT COUNT(*) AS n FROM chats WHERE botId=?').get(bot.botId).n)],['Agents',`${agents.enabled} on, ${agents.n-agents.enabled} off`],
     ])];
     if(token.bad)blocks.push(p(['To replace the token: ',code('/bot token TOKEN')]));

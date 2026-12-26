@@ -59,7 +59,7 @@ test('the owner changes by picker or by ID, only after Confirm',async t=>{
   await f.answer('zero');assert.equal(f.db.getBot('b42').ownerId,7);await f.answer('42');assert.equal(f.db.getBot('b42').ownerId,7);
   await f.pick({user_id:8,first_name:'Boris'});assert.match(f.text(),/Boris/);assert.equal(f.db.getBot('b42').ownerId,7);
   await f.press('Cancel');assert.equal(f.db.getBot('b42').ownerId,7);
-  await f.press('Change owner');await f.answer('8');await f.press('Confirm');assert.equal(f.db.getBot('b42').ownerId,8);assert.equal(f.db.role('b42',7),'admin');assert.match(f.text(),/Owner changed/);
+  await f.press('Change owner');await f.answer('8');await f.press('Confirm');assert.equal(f.db.getBot('b42').ownerId,8);assert.equal(f.db.role('b42',7),'admin');assert.match(f.text(),/Owner changed/);assert.match(f.text(),/Owner \| 8\n/);
   await f.press('Change owner');await f.answer('8');assert.equal(f.has('Confirm'),false);assert.match(f.text(),/already/);
 });
 
@@ -146,4 +146,10 @@ test('the panel reports a closed session and ten bots per page',async t=>{
   const f=setup(t);for(let i=100;i<112;i++)f.db.registerBot({botId:'b'+i,telegramId:i,username:'bot_'+i,ownerId:1});
   await f.send('/bot');assert.match(f.text(),/1-10\/14/);const old=structuredClone(f.ui.current),data=f.ui.find('@alpha').callback_data;await f.press('▶️');assert.match(f.text(),/11-14\/14/);
   await f.send('/bot');await f.press('x',{data,view:old});assert.match(f.of('answerCallbackQuery').at(-1).args.text,/no longer active/);
+});
+
+test('a token command sent to a child bot by mistake is deleted there',async t=>{
+  const f=setup(t);
+  for(const text of [`/bot add ${TOKEN(50)}`,`/bot token ${TOKEN(42)}`]){const from=f.calls.length;await f.c.receive('b43',{message:{message_id:5,date:1,from:{id:OWNER},chat:{id:OWNER,type:'private'},text}});await f.c.idle();assert(f.calls.slice(from).some(x=>x.bot==='b43'&&x.method==='deleteMessage'),text);}
+  assert.equal(f.output().includes('canary'),false);assert.equal(fs.readFileSync(f.file(42),'utf8'),'old-42');assert.equal(f.db.getBot('b50'),null);
 });
