@@ -50,3 +50,4 @@ The legacy standalone probes were copied from the original development checkout 
 
 - [Role-based command menus](role-command-menus-design.md) and [implementation plan](plans/2026-12-26-role-command-menus.md): stage 1 of the interactive command panels, implemented and accepted on live bots. [Current behavior](../commands.md#command-menus).
 - [Agent and task panels](agent-task-panels-design.md) and [implementation plan](plans/2026-12-26-agent-task-panels.md): stage 2 of the interactive command panels, implemented and accepted on live bots. [Current behavior](../commands.md#agent-panel).
+- [Chat, user, owner and rules panels](chat-user-panels-design.md): stage 3 design, awaiting approval; not implemented.
